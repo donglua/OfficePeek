@@ -7,11 +7,20 @@ import OfficePeekKit
 /// 阅读器左侧导航栏：
 /// - PPTX：展示每页幻灯片缩略图列表，点击跳页
 /// - XLSX：展示工作表目录，点击切换工作表
-/// - DOCX：展示文档画幅尺寸、文件大小、Finder 定位及兼容提示详情
+/// - DOCX：有标题大纲时展示可点击大纲目录与文档信息切换，无大纲时展示版面概览
 struct DocumentSidebarView: View {
     let fileURL: URL
     @ObservedObject var controller: OfficePreviewController
     @ObservedObject var pageThumbnailCache: PageThumbnailCache
+
+    private enum DocxSidebarTab: Hashable {
+        case outline
+        case info
+    }
+
+    private typealias ViewState = SwiftUI.State
+    @ViewState private var docxTab: DocxSidebarTab = .outline
+    @ViewState private var selectedOutlineBlock: Int? = nil
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -81,7 +90,7 @@ struct DocumentSidebarView: View {
         case .xlsx:
             return "tablecells"
         case .docx:
-            return "info.circle"
+            return controller.outline.isEmpty ? "info.circle" : "list.bullet.indent"
         }
     }
 
@@ -93,7 +102,7 @@ struct DocumentSidebarView: View {
         case .xlsx:
             return "工作表目录"
         case .docx:
-            return "文档信息与概览"
+            return controller.outline.isEmpty ? "文档信息与概览" : "文档大纲与信息"
         }
     }
 
@@ -105,7 +114,7 @@ struct DocumentSidebarView: View {
         case .xlsx:
             return "\(controller.sheetNames.count)"
         case .docx:
-            return nil
+            return controller.outline.isEmpty ? nil : "\(controller.outline.count)"
         }
     }
 
@@ -150,6 +159,74 @@ struct DocumentSidebarView: View {
     }
 
     private func docxInspector(meta: OfficeMetadata) -> some View {
+        VStack(spacing: 0) {
+            if !controller.outline.isEmpty {
+                Picker("", selection: $docxTab) {
+                    Text("大纲目录").tag(DocxSidebarTab.outline)
+                    Text("文档信息").tag(DocxSidebarTab.info)
+                }
+                .pickerStyle(.segmented)
+                .labelsHidden()
+                .padding(.horizontal, 12)
+                .padding(.vertical, 8)
+
+                Rectangle()
+                    .fill(ThemeColor.hairlineSeparator)
+                    .frame(height: 1)
+            }
+
+            if !controller.outline.isEmpty && docxTab == .outline {
+                docxOutlineList(items: controller.outline)
+            } else {
+                docxInfoScroll(meta: meta)
+            }
+        }
+        .onChange(of: fileURL) { _, _ in
+            docxTab = .outline
+            selectedOutlineBlock = nil
+        }
+    }
+
+    private func docxOutlineList(items: [OfficeOutlineItem]) -> some View {
+        ScrollView(.vertical, showsIndicators: true) {
+            LazyVStack(alignment: .leading, spacing: 2) {
+                ForEach(Array(items.enumerated()), id: \.offset) { _, item in
+                    let isSelected = selectedOutlineBlock == item.blockIndex
+                    let indent = CGFloat(max(0, min(5, item.level - 1))) * 12
+                    Button {
+                        selectedOutlineBlock = item.blockIndex
+                        controller.jumpToBlock(item.blockIndex)
+                    } label: {
+                        HStack(spacing: 6) {
+                            Text("H\(item.level)")
+                                .font(.system(size: 9.5, weight: .semibold, design: .monospaced))
+                                .foregroundColor(isSelected ? .accentColor : .secondary.opacity(0.75))
+                                .frame(width: 18, alignment: .leading)
+                            Text(item.title)
+                                .font(.system(size: item.level == 1 ? 12.5 : 11.5, weight: item.level <= 2 ? .semibold : .regular))
+                                .foregroundColor(isSelected ? .accentColor : .primary)
+                                .lineLimit(2)
+                                .multilineTextAlignment(.leading)
+                            Spacer(minLength: 0)
+                        }
+                        .padding(.leading, 8 + indent)
+                        .padding(.trailing, 8)
+                        .padding(.vertical, 6)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .background(
+                            RoundedRectangle(cornerRadius: 6, style: .continuous)
+                                .fill(isSelected ? Color.accentColor.opacity(0.12) : Color.clear)
+                        )
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            .padding(8)
+        }
+    }
+
+    private func docxInfoScroll(meta: OfficeMetadata) -> some View {
         let formattedSize = formattedFileSizeString()
         return ScrollView(.vertical, showsIndicators: true) {
             VStack(alignment: .leading, spacing: 16) {
