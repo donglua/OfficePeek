@@ -244,7 +244,7 @@ struct DocumentSidebarView: View {
                     VStack(spacing: 8) {
                         infoRow(label: "格式", value: "Word DOCX")
                         Rectangle().fill(ThemeColor.hairlineSeparator).frame(height: 1)
-                        infoRow(label: "页面排版", value: "连续流")
+                        infoRow(label: "页面排版", value: "分页 (\(max(1, controller.pageCount)) 页)")
                         Rectangle().fill(ThemeColor.hairlineSeparator).frame(height: 1)
                         infoRow(label: "页面宽度", value: String(format: "%.0f pt", meta.widthPt))
                         if let formattedSize {
