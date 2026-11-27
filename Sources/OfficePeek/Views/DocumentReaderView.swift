@@ -43,6 +43,37 @@ struct DocumentReaderView: View {
             .background(ThemeColor.canvasBackground)
 
             DropOverlayView(isTargeted: isDragTargeted)
+
+            if let hoveredLink = controller.hoveredLink, !hoveredLink.isEmpty {
+                VStack {
+                    Spacer()
+                    HStack {
+                        HStack(spacing: 5) {
+                            Image(systemName: hoveredLink.hasPrefix("#") ? "arrow.turn.down.right" : "link")
+                                .font(.system(size: 10.5, weight: .semibold))
+                                .foregroundColor(.secondary)
+                            Text(hoveredLink)
+                                .font(.system(size: 11, design: .monospaced))
+                                .foregroundColor(.primary)
+                                .lineLimit(1)
+                                .truncationMode(.middle)
+                        }
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 5)
+                        .background(.regularMaterial, in: Capsule())
+                        .overlay(
+                            Capsule()
+                                .strokeBorder(ThemeColor.subtleBorder, lineWidth: 0.75)
+                        )
+                        .shadow(color: Color.black.opacity(0.08), radius: 4, y: 2)
+                        Spacer()
+                    }
+                    .padding(.leading, 14)
+                    .padding(.bottom, 12)
+                }
+                .allowsHitTesting(false)
+                .transition(.opacity)
+            }
         }
         .toolbar {
             ToolbarItemGroup(placement: .navigation) {
