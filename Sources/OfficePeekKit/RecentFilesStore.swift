@@ -29,7 +29,7 @@ public struct RecentFileRecord: Codable, Identifiable, Equatable, Sendable {
     public var pageSummary: String {
         switch format {
         case .docx:
-            return "连续流式文档"
+            return "Word 文档"
         case .pptx:
             return "\(pageCount) 张幻灯片"
         case .xlsx:

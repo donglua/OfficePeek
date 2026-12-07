@@ -815,6 +815,110 @@ struct OfficePeekTests {
         #expect(pdfData.prefix(5) == Data("%PDF-".utf8))
     }
 
+    @Test("对齐 JZOfficeKit v0.20.0：DOCX 大纲目录、分页排版、多页 PDF/PNG 导出与安全超链接")
+    @MainActor
+    func docxOutlinePaginationLinksAndExportIntegration() async throws {
+        let tempDir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("officepeek-v020-docx-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: tempDir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: tempDir) }
+
+        let docxURL = tempDir.appendingPathComponent("outlined.docx")
+        try TestFixtures.writeOutlinedPaginatedAndLinkedDOCX(to: docxURL)
+
+        let doc = try NativeCore.parseDocument(at: docxURL.path)
+        #expect(doc.outline.count == 2)
+        #expect(doc.outline[0] == OfficeOutlineItem(title: "第一章 总纲", level: 1, blockIndex: 0))
+        #expect(doc.outline[1] == OfficeOutlineItem(title: "第二页章节", level: 2, blockIndex: 3))
+        #expect(doc.blocks[1].paragraphs.first?.runs.first?.link == "https://example.com/guide")
+        #expect(doc.blocks[2].paragraphs.first?.runs.first?.link == nil)
+        #expect(doc.blocks[3].pageBreakBefore == true)
+
+        let plan = CGElementDrawer.layoutDocxBlocks(in: doc)
+        #expect(plan.pages.count == 2)
+
+        // 验证 RecentFilesStore 摘要不再标为“连续流式文档”
+        let store = RecentFilesStore(storageURL: tempDir.appendingPathComponent("recent.json"))
+        let record = try #require(await store.recordOpened(url: docxURL))
+        #expect(record.pageSummary == "Word 文档")
+
+        // 验证多页矢量 PDF 导出为 2 页
+        let outPDF = tempDir.appendingPathComponent("outlined.pdf")
+        try await OfficeExporter.exportPDFAsync(from: docxURL, to: outPDF)
+        let pdfDoc = try #require(CGPDFDocument(outPDF as CFURL))
+        #expect(pdfDoc.numberOfPages == 2)
+
+        // 验证 OfficePageRenderer 按页导出 PNG：第 2 页包含红色底纹区块，第 1 页不包含
+        let page1PNG = tempDir.appendingPathComponent("page1.png")
+        let page2PNG = tempDir.appendingPathComponent("page2.png")
+        try await OfficePageRenderer.exportPNGAsync(
+            from: docxURL,
+            pageNumber: 1,
+            maxSize: CGSize(width: 600, height: 850),
+            to: page1PNG
+        )
+        try await OfficePageRenderer.exportPNGAsync(
+            from: docxURL,
+            pageNumber: 2,
+            maxSize: CGSize(width: 600, height: 850),
+            to: page2PNG
+        )
+        let page1Pixels = try sampleAllPixels(of: try #require(NSImage(contentsOf: page1PNG)))
+        let page2Pixels = try sampleAllPixels(of: try #require(NSImage(contentsOf: page2PNG)))
+        #expect(!page1Pixels.contains { $0.r > 180 && $0.g < 90 && $0.b < 90 })
+        #expect(page2Pixels.contains { $0.r > 180 && $0.g < 90 && $0.b < 90 })
+
+        // 验证控制器安全超链接分发与不安全协议拦截
+        let controller = OfficePreviewController()
+        var openedLinks: [String] = []
+        controller.onLinkClick = { openedLinks.append($0) }
+        controller.openLink("https://example.com/guide")
+        controller.openLink("javascript:alert(1)")
+        #expect(openedLinks == ["https://example.com/guide"])
+    }
+
+    @Test("对齐 JZOfficeKit v0.20.0：PPTX 表格样式级联、行高内边距、非矩形图片遮罩与内部跳转链接")
+    func pptxTableStylesMaskedImageAndSlideLinkIntegration() async throws {
+        let tempDir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("officepeek-v020-pptx-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: tempDir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: tempDir) }
+
+        let pptxURL = tempDir.appendingPathComponent("styled_masked.pptx")
+        try TestFixtures.writeTableStyleMaskedImageAndLinksPPTX(to: pptxURL)
+
+        let doc = try NativeCore.parseDocument(at: pptxURL.path)
+        let slide1 = try #require(doc.pages.first)
+
+        let maskedPic = try #require(slide1.elements.first { $0.type == .image })
+        #expect(!maskedPic.paths.isEmpty)
+        #expect(maskedPic.stroke == 0xFFE53935)
+
+        let linkBox = try #require(slide1.elements.first { el in
+            el.paragraphs.contains { p in p.runs.contains { $0.text == "JumpToSlide2" } }
+        })
+        #expect(linkBox.paragraphs.first?.runs.first?.link == "#slide:2")
+
+        let table = try #require(slide1.elements.first { $0.type == .table })
+        #expect(table.rowHeights.count == 1 && table.rowHeights[0] > 50)
+        #expect(table.cellPaddings.count == 1 && table.cellPaddings[0].count == 2)
+        #expect(table.cellPaddings[0][0] == [6, 12, 6, 12])
+        #expect(!table.cellBorders.isEmpty)
+        #expect(table.cellFills.first?.first == 0xFFF2F6FC)
+
+        // 验证遮罩图片同时渲染出内部蓝色像素与红色椭圆描边像素
+        let outPNG = tempDir.appendingPathComponent("slide1_masked.png")
+        try await OfficePageRenderer.exportPNGAsync(
+            from: pptxURL,
+            pageNumber: 1,
+            maxSize: CGSize(width: 800, height: 450),
+            to: outPNG
+        )
+        let pixels = try sampleAllPixels(of: try #require(NSImage(contentsOf: outPNG)))
+        #expect(pixels.contains { $0.b > 180 && $0.r < 90 && $0.g < 90 })
+        #expect(pixels.contains { $0.r > 180 && $0.g < 90 && $0.b < 90 })
+    }
+
     private func sampleAllPixels(of image: NSImage) throws -> [(r: UInt8, g: UInt8, b: UInt8)] {
         guard let cgImage = image.cgImage(forProposedRect: nil, context: nil, hints: nil) else {
             throw NSError(domain: "OfficePeekTests", code: 1, userInfo: [NSLocalizedDescriptionKey: "Missing CGImage"])

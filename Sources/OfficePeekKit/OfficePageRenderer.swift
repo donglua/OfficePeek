@@ -47,9 +47,10 @@ public enum OfficePageRenderer {
                 maxSize: maxSize
             )
         case .docx:
-            return try renderDocxFirstPage(
+            return try renderDocxPage(
                 document: document,
                 filePath: filePath,
+                pageIndex: pageNumber - 1,
                 maxSize: maxSize
             )
         case .xlsx:
@@ -192,13 +193,19 @@ public enum OfficePageRenderer {
         }
     }
 
-    private static func renderDocxFirstPage(
+    private static func renderDocxPage(
         document: OfficeDocument,
         filePath: String,
+        pageIndex: Int,
         maxSize: CGSize
     ) throws -> CGImage {
         let docW = document.width > 0 ? document.width : 595
-        let docSize = CGSize(width: docW, height: docW * 1.414)
+        let fallbackH = document.pageHeight > 0 ? document.pageHeight : round(docW * 1.414)
+        let plan = CGElementDrawer.layoutDocxBlocks(in: document, maxHeight: pageIndex == 0 ? fallbackH : nil)
+        let clampedPage = max(0, min(max(0, plan.pages.count - 1), pageIndex))
+        let targetPage = clampedPage < plan.pages.count ? plan.pages[clampedPage] : nil
+        let docH = targetPage?.frame.height ?? fallbackH
+        let docSize = CGSize(width: docW, height: docH)
         let budget = pixelBudget(logicalSize: docSize, maxSize: maxSize)
 
         var parts: [String] = []
@@ -216,15 +223,35 @@ public enum OfficePageRenderer {
                     }
                 }
             }
+            for p in block.paragraphs {
+                if let part = p.image {
+                    parts.append(part)
+                }
+            }
         }
         let images = loadImages(parts: parts, filePath: filePath, maxPixelBudget: budget)
-        let plan = CGElementDrawer.layoutDocxBlocks(in: document, maxHeight: docSize.height)
 
         return try renderBitmap(logicalSize: docSize, maxSize: maxSize) { ctx in
             ctx.setFillColor(CGColor(srgbRed: 1, green: 1, blue: 1, alpha: 1))
             ctx.fill(CGRect(origin: .zero, size: docSize))
-            for idx in plan.zOrder {
-                CGElementDrawer.drawDocxPlacement(in: ctx, placement: plan.placements[idx], images: images)
+            if let targetPage {
+                ctx.saveGState()
+                ctx.clip(to: CGRect(origin: .zero, size: docSize))
+                ctx.translateBy(x: 0, y: -targetPage.frame.minY)
+                for header in targetPage.headerPlacements {
+                    CGElementDrawer.drawDocxPlacement(in: ctx, placement: header, images: images)
+                }
+                for idx in targetPage.bodyIndices {
+                    CGElementDrawer.drawDocxPlacement(in: ctx, placement: plan.placements[idx], images: images)
+                }
+                for footer in targetPage.footerPlacements {
+                    CGElementDrawer.drawDocxPlacement(in: ctx, placement: footer, images: images)
+                }
+                ctx.restoreGState()
+            } else {
+                for idx in plan.zOrder {
+                    CGElementDrawer.drawDocxPlacement(in: ctx, placement: plan.placements[idx], images: images)
+                }
             }
         }
     }
