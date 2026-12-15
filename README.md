@@ -51,17 +51,43 @@
 
 ### 方式 2：从源码构建运行
 
+OfficePeek 依赖 [`JZOfficeKit`](https://github.com/donglua/JZOfficeKit) 的 macOS SDK 包（`viewer-macos`），`Package.swift` 以本地路径 `../JZOfficeAndroid/viewer-macos` 引用它，因此两个仓库必须克隆到同一父目录下，且核心仓库目录名须为 `JZOfficeAndroid`。当前版本对齐 JZOfficeKit `v0.20.0`，构建前请将核心仓库切到该 tag：
+
 ```sh
-# 1. 运行测试并打包 build/OfficePeek.app
+# 1. 克隆两个仓库到同一父目录
+git clone https://github.com/donglua/OfficePeek.git
+git clone https://github.com/donglua/JZOfficeKit.git JZOfficeAndroid
+git -C JZOfficeAndroid checkout v0.20.0
+```
+
+目录布局如下：
+
+```text
+<父目录>/
+├── OfficePeek/          # 本仓库
+└── JZOfficeAndroid/     # JZOfficeKit 仓库（目录名须为 JZOfficeAndroid）
+    └── viewer-macos/    # Package.swift 引用的本地 Swift 包
+```
+
+然后构建运行：
+
+```sh
+cd OfficePeek
+
+# 2. 运行测试并打包 build/OfficePeek.app
 chmod +x scripts/build-app.sh
 ./scripts/build-app.sh
 
-# 2. 启动 OfficePeek.app
+# 3. 启动 OfficePeek.app
 open build/OfficePeek.app
 ```
 
-也可以直接通过 SwiftPM 命令行调试运行：
+也可以直接通过 SwiftPM 命令行调试运行（同样需要上述同级目录布局）：
 
 ```sh
 swift run OfficePeek
 ```
+
+## 许可
+
+本项目以 MIT OR Apache-2.0 双许可发布，任选其一：[LICENSE-MIT](LICENSE-MIT) 或 [LICENSE-APACHE](LICENSE-APACHE)。
