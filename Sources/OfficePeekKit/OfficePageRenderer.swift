@@ -242,7 +242,12 @@ public enum OfficePageRenderer {
                     CGElementDrawer.drawDocxPlacement(in: ctx, placement: header, images: images)
                 }
                 for idx in targetPage.bodyIndices {
-                    CGElementDrawer.drawDocxPlacement(in: ctx, placement: plan.placements[idx], images: images)
+                    CGElementDrawer.drawDocxPlacement(
+                        in: ctx,
+                        placement: plan.placements[idx],
+                        images: images,
+                        tableSlice: targetPage.tableSlices[idx]
+                    )
                 }
                 for footer in targetPage.footerPlacements {
                     CGElementDrawer.drawDocxPlacement(in: ctx, placement: footer, images: images)
