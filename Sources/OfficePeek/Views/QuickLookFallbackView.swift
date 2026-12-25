@@ -7,21 +7,28 @@ import OfficePeekKit
 struct QuickLookPreviewRepresentable: NSViewRepresentable {
     let fileURL: URL
 
-    func makeNSView(context: Context) -> QLPreviewView {
-        let previewView = QLPreviewView(frame: .zero, style: .normal)
+    func makeNSView(context: Context) -> NSView {
+        // QLPreviewView(frame:style:) is failable; fall back to an empty view
+        // (the banner still offers opening with the default app) instead of
+        // force-unwrapping.
+        guard let previewView = QLPreviewView(frame: .zero, style: .normal) else {
+            return NSView(frame: .zero)
+        }
         previewView.previewItem = fileURL as NSURL
         return previewView
     }
 
-    func updateNSView(_ nsView: QLPreviewView, context: Context) {
-        if nsView.previewItem?.previewItemURL?.standardizedFileURL != fileURL.standardizedFileURL {
-            nsView.previewItem = fileURL as NSURL
+    func updateNSView(_ nsView: NSView, context: Context) {
+        guard let previewView = nsView as? QLPreviewView else { return }
+        if previewView.previewItem?.previewItemURL?.standardizedFileURL != fileURL.standardizedFileURL {
+            previewView.previewItem = fileURL as NSURL
         }
     }
 
-    static func dismantleNSView(_ nsView: QLPreviewView, coordinator: ()) {
-        nsView.previewItem = nil
-        nsView.close()
+    static func dismantleNSView(_ nsView: NSView, coordinator: ()) {
+        guard let previewView = nsView as? QLPreviewView else { return }
+        previewView.previewItem = nil
+        previewView.close()
     }
 }
 
