@@ -21,6 +21,12 @@ public enum ThemeColor {
     public static let xlsxPrimary = Color(red: 0.10, green: 0.65, blue: 0.34)
     public static let xlsxTint = Color.green.opacity(0.12)
 
+    public static let pdfPrimary = Color(red: 0.84, green: 0.24, blue: 0.24)
+    public static let pdfTint = Color.red.opacity(0.12)
+
+    public static let quickLookPrimary = Color(red: 0.42, green: 0.46, blue: 0.54)
+    public static let quickLookTint = Color.gray.opacity(0.14)
+
     public static func color(for kind: OfficeKind) -> Color {
         switch kind {
         case .docx: return docxPrimary

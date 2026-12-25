@@ -11,6 +11,7 @@ public final class AppState: ObservableObject {
     public static let shared = AppState()
 
     @Published public var activeFileURL: URL?
+    @Published public private(set) var activeRoute: DocumentRoute?
     @Published public var isSidebarVisible: Bool = true
     @Published public var showWarningsSheet: Bool = false
     @Published public var toastMessage: String?
@@ -19,6 +20,7 @@ public final class AppState: ObservableObject {
 
     public let recentStore: RecentFilesStore
     public let previewController = OfficePreviewController()
+    public let pdfController = PDFReaderController()
     public let pageThumbnailCache = PageThumbnailCache()
 
     internal private(set) var searchPrewarmTask: Task<Void, Never>?
@@ -37,9 +39,94 @@ public final class AppState: ObservableObject {
             .sink { [weak self] _ in
                 MainActor.assumeIsolated {
                     self?.refreshPresentationAvailability()
+                    self?.objectWillChange.send()
                 }
             }
             .store(in: &cancellables)
+        pdfController.objectWillChange
+            .receive(on: RunLoop.main)
+            .sink { [weak self] _ in
+                MainActor.assumeIsolated {
+                    self?.objectWillChange.send()
+                }
+            }
+            .store(in: &cancellables)
+    }
+
+    public var activeViewerMode: DocumentViewerMode? {
+        activeRoute?.mode
+    }
+
+    public var canSearchActiveDocument: Bool {
+        guard let mode = activeViewerMode, !isPresenting else { return false }
+        switch mode {
+        case .jzOffice:
+            return true
+        case .pdfKit:
+            return pdfController.document != nil && !pdfController.isLocked && pdfController.loadErrorMessage == nil
+        case .quickLook:
+            return false
+        }
+    }
+
+    public var isActiveSearchPresented: Bool {
+        switch activeViewerMode {
+        case .jzOffice:
+            return previewController.isSearchPresented
+        case .pdfKit:
+            return pdfController.isSearchPresented
+        case .quickLook, nil:
+            return false
+        }
+    }
+
+    public var activeCurrentPage: Int {
+        switch activeViewerMode {
+        case .jzOffice:
+            return previewController.currentPage
+        case .pdfKit:
+            return pdfController.currentPage
+        case .quickLook, nil:
+            return 1
+        }
+    }
+
+    public var activePageCount: Int {
+        switch activeViewerMode {
+        case .jzOffice:
+            return previewController.pageCount
+        case .pdfKit:
+            return pdfController.pageCount
+        case .quickLook, nil:
+            return 0
+        }
+    }
+
+    public var activeZoom: Double {
+        switch activeViewerMode {
+        case .jzOffice:
+            return previewController.zoom
+        case .pdfKit:
+            return pdfController.zoom
+        case .quickLook, nil:
+            return 1.0
+        }
+    }
+
+    public var canZoomActiveDocument: Bool {
+        guard let mode = activeViewerMode, !isPresenting else { return false }
+        switch mode {
+        case .jzOffice:
+            return true
+        case .pdfKit:
+            return pdfController.document != nil && !pdfController.isLocked && pdfController.loadErrorMessage == nil
+        case .quickLook:
+            return false
+        }
+    }
+
+    public var canExportOfficeDocument: Bool {
+        activeViewerMode == .jzOffice && activeFileURL != nil && !isPresenting
     }
 
     public func openDocument(at url: URL) {
@@ -48,16 +135,67 @@ public final class AppState: ObservableObject {
             showToast("文件不存在：\(stdURL.lastPathComponent)")
             return
         }
+        let route = DocumentRouter.route(for: stdURL)
         endPresentation()
         cancelSearchPrewarm()
         previewController.dismissSearch()
         previewController.clearSelection()
-        pageThumbnailCache.reset(for: stdURL)
+        pdfController.reset()
+        showWarningsSheet = false
+
+        activeRoute = route
         activeFileURL = stdURL
-        refreshPresentationAvailability()
-        Task(priority: .utility) {
-            await recentStore.recordOpened(url: stdURL)
+
+        switch route.mode {
+        case .jzOffice:
+            pageThumbnailCache.reset(for: stdURL)
+            refreshPresentationAvailability()
+            Task(priority: .utility) { [weak self] in
+                guard let self else { return }
+                let recorded = await self.recentStore.recordOpened(url: stdURL)
+                if recorded == nil {
+                    await MainActor.run {
+                        guard self.activeFileURL == stdURL,
+                              self.activeRoute?.mode == .jzOffice else {
+                            return
+                        }
+                        self.fallbackToQuickLook(
+                            for: stdURL,
+                            message: "无法解析该 Office 文档，已降级为系统预览。"
+                        )
+                    }
+                }
+            }
+        case .pdfKit:
+            pageThumbnailCache.clear()
+            pdfController.load(url: stdURL)
+            refreshPresentationAvailability()
+            recentStore.recordOpenedNonOffice(
+                url: stdURL,
+                viewerMode: .pdfKit,
+                pageCount: pdfController.pageCount
+            )
+        case .quickLook:
+            pageThumbnailCache.clear()
+            refreshPresentationAvailability()
+            recentStore.recordOpenedNonOffice(
+                url: stdURL,
+                viewerMode: .quickLook,
+                pageCount: 0
+            )
         }
+    }
+
+    /// JZOfficeKit 解析失败时切换为 QuickLook 系统预览降级模式
+    public func fallbackToQuickLook(for url: URL, message: String) {
+        let stdURL = url.standardizedFileURL
+        cancelSearchPrewarm()
+        previewController.dismissSearch()
+        previewController.clearSelection()
+        activeRoute = DocumentRouter.fallbackRoute(for: stdURL, errorMessage: message)
+        refreshPresentationAvailability()
+        recentStore.recordOpenedNonOffice(url: stdURL, viewerMode: .quickLook, pageCount: 0)
+        showToast(message)
     }
 
     public func closeDocument() {
@@ -65,34 +203,114 @@ public final class AppState: ObservableObject {
         cancelSearchPrewarm()
         previewController.dismissSearch()
         previewController.clearSelection()
+        pdfController.reset()
         pageThumbnailCache.clear()
         activeFileURL = nil
+        activeRoute = nil
         showWarningsSheet = false
         refreshPresentationAvailability()
     }
 
-    /// 打开全文检索栏并在后台按需预热当前文档的检索索引
+    /// 打开全文检索栏（JZOfficeKit 按需预热索引；PDFKit 打开内嵌搜索栏；QuickLook 忽略）
     public func presentSearch() {
-        previewController.presentSearch()
-        guard let path = activeFileURL?.standardizedFileURL.path,
-              prewarmedSearchPath != path,
-              prewarmingSearchPath != path else {
-            return
-        }
-        searchPrewarmTask?.cancel()
-        prewarmingSearchPath = path
-        searchPrewarmTask = Task { @MainActor [weak self] in
-            try? await NativeCore.prewarmSearchIndexAsync(at: path)
-            guard let self else { return }
-            if self.prewarmingSearchPath == path {
-                self.prewarmingSearchPath = nil
-            }
-            guard !Task.isCancelled,
-                  self.activeFileURL?.standardizedFileURL.path == path else {
+        guard canSearchActiveDocument else { return }
+        switch activeViewerMode {
+        case .pdfKit:
+            pdfController.presentSearch()
+        case .jzOffice:
+            previewController.presentSearch()
+            guard let path = activeFileURL?.standardizedFileURL.path,
+                  prewarmedSearchPath != path,
+                  prewarmingSearchPath != path else {
                 return
             }
-            self.prewarmedSearchPath = path
+            searchPrewarmTask?.cancel()
+            prewarmingSearchPath = path
+            searchPrewarmTask = Task { @MainActor [weak self] in
+                try? await NativeCore.prewarmSearchIndexAsync(at: path)
+                guard let self else { return }
+                if self.prewarmingSearchPath == path {
+                    self.prewarmingSearchPath = nil
+                }
+                guard !Task.isCancelled,
+                      self.activeFileURL?.standardizedFileURL.path == path else {
+                    return
+                }
+                self.prewarmedSearchPath = path
+            }
+        case .quickLook, nil:
+            break
         }
+    }
+
+    public func dismissSearch() {
+        switch activeViewerMode {
+        case .jzOffice:
+            previewController.dismissSearch()
+        case .pdfKit:
+            pdfController.dismissSearch()
+        case .quickLook, nil:
+            break
+        }
+    }
+
+    public func findNext() {
+        switch activeViewerMode {
+        case .jzOffice:
+            previewController.findNext()
+        case .pdfKit:
+            pdfController.findNext()
+        case .quickLook, nil:
+            break
+        }
+    }
+
+    public func findPrevious() {
+        switch activeViewerMode {
+        case .jzOffice:
+            previewController.findPrevious()
+        case .pdfKit:
+            pdfController.findPrevious()
+        case .quickLook, nil:
+            break
+        }
+    }
+
+    public func jumpToPage(_ page: Int) {
+        switch activeViewerMode {
+        case .jzOffice:
+            previewController.jumpToPage(page)
+        case .pdfKit:
+            pdfController.jumpToPage(page)
+        case .quickLook, nil:
+            break
+        }
+    }
+
+    public func setZoom(_ zoom: Double) {
+        switch activeViewerMode {
+        case .jzOffice:
+            previewController.setZoom(zoom)
+        case .pdfKit:
+            pdfController.setZoom(zoom)
+        case .quickLook, nil:
+            break
+        }
+    }
+
+    public func resetZoom() {
+        switch activeViewerMode {
+        case .jzOffice:
+            previewController.resetZoom()
+        case .pdfKit:
+            pdfController.resetZoom()
+        case .quickLook, nil:
+            break
+        }
+    }
+
+    public func openWithDefaultApp(_ url: URL) {
+        NSWorkspace.shared.open(url)
     }
 
     private func cancelSearchPrewarm() {
@@ -157,6 +375,7 @@ public final class AppState: ObservableObject {
     private func refreshPresentationAvailability() {
         let meta = previewController.metadata
         let available = !isPresenting
+            && activeRoute?.mode == .jzOffice
             && activeFileURL?.pathExtension.lowercased() == "pptx"
             && meta?.format == .pptx
             && (meta?.pageCount ?? 0) > 0
@@ -167,16 +386,10 @@ public final class AppState: ObservableObject {
 
     public func pickFileWithPanel() {
         let panel = NSOpenPanel()
-        panel.title = "选择要预览的 Office 文档"
+        panel.title = "选择要预览的文档"
         panel.allowsMultipleSelection = false
         panel.canChooseDirectories = false
-        panel.allowedContentTypes = [
-            UTType(filenameExtension: "docx"),
-            UTType(filenameExtension: "pptx"),
-            UTType(filenameExtension: "xlsx"),
-            UTType.commaSeparatedText,
-            UTType.tabSeparatedText
-        ].compactMap { $0 }
+        panel.allowedContentTypes = DocumentRouter.allowedContentTypes
         if panel.runModal() == .OK, let url = panel.url {
             openDocument(at: url)
         }
@@ -184,6 +397,10 @@ public final class AppState: ObservableObject {
 
     public func exportPDF(for sourceURL: URL? = nil) {
         guard let targetURL = sourceURL ?? activeFileURL else { return }
+        guard DocumentRouter.route(for: targetURL).mode == .jzOffice else {
+            showToast("当前文档格式不支持导出为矢量 PDF。")
+            return
+        }
         let savePanel = NSSavePanel()
         savePanel.title = "导出为矢量 PDF"
         savePanel.allowedContentTypes = [.pdf]
@@ -203,6 +420,10 @@ public final class AppState: ObservableObject {
 
     public func exportCurrentPagePNG() {
         guard let targetURL = activeFileURL else { return }
+        guard activeRoute?.mode == .jzOffice else {
+            showToast("当前文档格式不支持导出当前页为 PNG。")
+            return
+        }
         let page = max(1, previewController.currentPage)
         let savePanel = NSSavePanel()
         savePanel.title = "导出当前页为高清 PNG"

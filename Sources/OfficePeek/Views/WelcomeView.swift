@@ -314,6 +314,7 @@ struct WelcomeView: View {
                     FormatBadgeView(kind: .xlsx)
                     FormatBadgeView(kind: .xlsx, label: "CSV")
                     FormatBadgeView(kind: .xlsx, label: "TSV")
+                    FormatBadgeView(kind: .docx, label: "PDF", tintColor: ThemeColor.pdfPrimary)
                 }
                 .padding(.top, 2)
             }

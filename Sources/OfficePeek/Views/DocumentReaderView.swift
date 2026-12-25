@@ -9,10 +9,17 @@ struct DocumentReaderView: View {
     let fileURL: URL
     @ObservedObject var appState: AppState
     @ObservedObject var controller: OfficePreviewController
+    @ObservedObject var pdfController: PDFReaderController
     @ObservedObject var pageThumbnailCache: PageThumbnailCache
 
     private typealias ViewState = SwiftUI.State
     @ViewState private var isDragTargeted = false
+    @ViewState private var showPageJumpPopover = false
+    @ViewState private var pageJumpInput = ""
+
+    private var activeMode: DocumentViewerMode {
+        appState.activeViewerMode ?? .jzOffice
+    }
 
     var body: some View {
         ZStack {
@@ -20,8 +27,11 @@ struct DocumentReaderView: View {
                 if appState.isSidebarVisible {
                     DocumentSidebarView(
                         fileURL: fileURL,
+                        activeRoute: appState.activeRoute,
                         controller: controller,
-                        pageThumbnailCache: pageThumbnailCache
+                        pdfController: pdfController,
+                        pageThumbnailCache: pageThumbnailCache,
+                        onOpenWithDefaultApp: { appState.openWithDefaultApp(fileURL) }
                     )
                     .transition(.move(edge: .leading).combined(with: .opacity))
 
@@ -31,40 +41,85 @@ struct DocumentReaderView: View {
                 }
 
                 VStack(spacing: 0) {
-                    ZStack(alignment: .bottomLeading) {
-                        OfficePreviewView(
-                            fileURL: fileURL,
-                            controller: controller
-                        )
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
-
-                        if let hoveredLink = controller.hoveredLink, !hoveredLink.isEmpty {
-                            HStack(spacing: 5) {
-                                Image(systemName: hoveredLink.hasPrefix("#") ? "arrow.turn.down.right" : "link")
-                                    .font(.system(size: 10.5, weight: .semibold))
-                                    .foregroundColor(.secondary)
-                                Text(hoveredLink)
-                                    .font(.system(size: 11, design: .monospaced))
-                                    .foregroundColor(.primary)
-                                    .lineLimit(1)
-                                    .truncationMode(.middle)
-                            }
-                            .padding(.horizontal, 10)
-                            .padding(.vertical, 5)
-                            .background(.regularMaterial, in: Capsule())
-                            .overlay(
-                                Capsule()
-                                    .strokeBorder(ThemeColor.subtleBorder, lineWidth: 0.75)
+                    switch activeMode {
+                    case .jzOffice:
+                        ZStack(alignment: .bottomLeading) {
+                            OfficePreviewView(
+                                fileURL: fileURL,
+                                controller: controller
                             )
-                            .shadow(color: Color.black.opacity(0.08), radius: 4, y: 2)
-                            .padding(.leading, 14)
-                            .padding(.bottom, 12)
-                            .allowsHitTesting(false)
-                            .transition(.opacity)
-                        }
-                    }
+                            .frame(maxWidth: .infinity, maxHeight: .infinity)
 
-                    OfficeSheetTabs(controller: controller)
+                            if let hoveredLink = controller.hoveredLink, !hoveredLink.isEmpty {
+                                HStack(spacing: 5) {
+                                    Image(systemName: hoveredLink.hasPrefix("#") ? "arrow.turn.down.right" : "link")
+                                        .font(.system(size: 10.5, weight: .semibold))
+                                        .foregroundColor(.secondary)
+                                    Text(hoveredLink)
+                                        .font(.system(size: 11, design: .monospaced))
+                                        .foregroundColor(.primary)
+                                        .lineLimit(1)
+                                        .truncationMode(.middle)
+                                }
+                                .padding(.horizontal, 10)
+                                .padding(.vertical, 5)
+                                .background(.regularMaterial, in: Capsule())
+                                .overlay(
+                                    Capsule()
+                                        .strokeBorder(ThemeColor.subtleBorder, lineWidth: 0.75)
+                                )
+                                .shadow(color: Color.black.opacity(0.08), radius: 4, y: 2)
+                                .padding(.leading, 14)
+                                .padding(.bottom, 12)
+                                .allowsHitTesting(false)
+                                .transition(.opacity)
+                            }
+                        }
+
+                        OfficeSheetTabs(controller: controller)
+
+                    case .pdfKit:
+                        if pdfController.isLocked {
+                            PDFPasswordPromptView(
+                                fileURL: fileURL,
+                                controller: pdfController,
+                                onOpenWithDefaultApp: { appState.openWithDefaultApp(fileURL) }
+                            )
+                        } else if let loadError = pdfController.loadErrorMessage {
+                            VStack(spacing: 14) {
+                                Image(systemName: "exclamationmark.triangle.fill")
+                                    .font(.system(size: 32))
+                                    .foregroundColor(.orange)
+                                Text("无法预览此 PDF")
+                                    .font(.system(size: 16, weight: .semibold))
+                                Text(loadError)
+                                    .font(ThemeTypography.bodySecondary)
+                                    .foregroundColor(.secondary)
+                                    .multilineTextAlignment(.center)
+                                Button("用默认应用打开") {
+                                    appState.openWithDefaultApp(fileURL)
+                                }
+                                .buttonStyle(.borderedProminent)
+                            }
+                            .padding(32)
+                            .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        } else {
+                            if pdfController.isSearchPresented {
+                                PDFSearchBarView(controller: pdfController)
+                            }
+                            PDFKitViewRepresentable(controller: pdfController)
+                                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        }
+
+                    case .quickLook:
+                        QuickLookFallbackBannerView(
+                            fileURL: fileURL,
+                            reason: appState.activeRoute?.fallbackReason,
+                            onOpenWithDefaultApp: { appState.openWithDefaultApp(fileURL) }
+                        )
+                        QuickLookPreviewRepresentable(fileURL: fileURL)
+                            .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    }
                 }
             }
             .background(ThemeColor.canvasBackground)
@@ -92,23 +147,51 @@ struct DocumentReaderView: View {
 
             ToolbarItem(placement: .principal) {
                 HStack(spacing: 7) {
-                    if let kind = controller.metadata?.format {
+                    switch activeMode {
+                    case .jzOffice:
+                        if let kind = controller.metadata?.format {
+                            FormatBadgeView(
+                                kind: kind,
+                                label: FormatBadgeView.badgeLabel(for: kind, fileURL: fileURL),
+                                compact: true
+                            )
+                        }
+                    case .pdfKit:
                         FormatBadgeView(
-                            kind: kind,
-                            label: FormatBadgeView.badgeLabel(for: kind, fileURL: fileURL),
-                            compact: true
+                            kind: .docx,
+                            label: "PDF",
+                            compact: true,
+                            tintColor: ThemeColor.pdfPrimary
+                        )
+                    case .quickLook:
+                        FormatBadgeView(
+                            kind: .docx,
+                            label: DocumentRouter.badgeLabel(for: fileURL),
+                            compact: true,
+                            tintColor: ThemeColor.quickLookPrimary
                         )
                     }
                     Text(fileURL.lastPathComponent)
                         .font(ThemeTypography.windowTitle)
                         .lineLimit(1)
                         .truncationMode(.middle)
+                    if activeMode == .quickLook {
+                        Text("系统预览")
+                            .font(ThemeTypography.sidebarBadge)
+                            .foregroundColor(.secondary)
+                            .padding(.horizontal, 6)
+                            .padding(.vertical, 2)
+                            .background(
+                                Capsule()
+                                    .fill(ThemeColor.segmentedTrackBackground)
+                            )
+                    }
                 }
                 .padding(.horizontal, 6)
             }
 
             ToolbarItemGroup(placement: .primaryAction) {
-                if controller.metadata?.format == .pptx && controller.pageCount > 0 {
+                if activeMode == .jzOffice && controller.metadata?.format == .pptx && controller.pageCount > 0 {
                     Menu {
                         Button("从头开始播放") {
                             appState.startPresentation(.beginning)
@@ -135,74 +218,119 @@ struct DocumentReaderView: View {
                     .help("播放幻灯片（⌘↩ 从当前页，⌘⇧↩ 从头）")
                 }
 
-                if controller.pageCount > 1 {
-                    ControlGroup {
-                        Button {
-                            controller.jumpToPage(max(1, controller.currentPage - 1))
-                        } label: {
-                            Label("上一页", systemImage: "chevron.left")
-                        }
-                        .disabled(controller.currentPage <= 1)
-                        .help("上一页")
+                ControlGroup {
+                    Button {
+                        appState.jumpToPage(max(1, appState.activeCurrentPage - 1))
+                    } label: {
+                        Label("上一页", systemImage: "chevron.left")
+                    }
+                    .disabled(activeMode == .quickLook || appState.activePageCount <= 1 || appState.activeCurrentPage <= 1)
+                    .help(activeMode == .quickLook ? "系统预览模式不支持精确页码跳转" : "上一页")
 
-                        Text("\(controller.currentPage) / \(controller.pageCount)")
+                    Button {
+                        pageJumpInput = "\(appState.activeCurrentPage)"
+                        showPageJumpPopover = true
+                    } label: {
+                        Text(activeMode == .quickLook || appState.activePageCount == 0
+                             ? "—"
+                             : "\(appState.activeCurrentPage) / \(appState.activePageCount)")
                             .font(ThemeTypography.monospacedValue)
                             .monospacedDigit()
                             .frame(minWidth: 50)
-
-                        Button {
-                            controller.jumpToPage(min(controller.pageCount, controller.currentPage + 1))
-                        } label: {
-                            Label("下一页", systemImage: "chevron.right")
-                        }
-                        .disabled(controller.currentPage >= controller.pageCount)
-                        .help("下一页")
                     }
+                    .disabled(activeMode == .quickLook || appState.activePageCount <= 1)
+                    .help(activeMode == .quickLook ? "系统预览模式不支持精确页码跳转" : "点击输入页码跳转")
+                    .popover(isPresented: $showPageJumpPopover) {
+                        HStack(spacing: 8) {
+                            Text("跳转到页码")
+                                .font(ThemeTypography.bodySecondary)
+                            TextField("1-\(appState.activePageCount)", text: $pageJumpInput)
+                                .textFieldStyle(.roundedBorder)
+                                .frame(width: 64)
+                                .onSubmit {
+                                    if let target = Int(pageJumpInput.trimmingCharacters(in: .whitespaces)) {
+                                        appState.jumpToPage(target)
+                                    }
+                                    showPageJumpPopover = false
+                                }
+                            Button("跳转") {
+                                if let target = Int(pageJumpInput.trimmingCharacters(in: .whitespaces)) {
+                                    appState.jumpToPage(target)
+                                }
+                                showPageJumpPopover = false
+                            }
+                            .buttonStyle(.borderedProminent)
+                            .controlSize(.small)
+                        }
+                        .padding(12)
+                    }
+
+                    Button {
+                        appState.jumpToPage(min(appState.activePageCount, appState.activeCurrentPage + 1))
+                    } label: {
+                        Label("下一页", systemImage: "chevron.right")
+                    }
+                    .disabled(activeMode == .quickLook || appState.activePageCount <= 1 || appState.activeCurrentPage >= appState.activePageCount)
+                    .help(activeMode == .quickLook ? "系统预览模式不支持精确页码跳转" : "下一页")
                 }
 
                 ControlGroup {
                     Button {
-                        controller.setZoom(controller.zoom - 0.25)
+                        appState.setZoom(appState.activeZoom - 0.25)
                     } label: {
                         Label("缩小", systemImage: "minus")
                     }
                     .keyboardShortcut("-", modifiers: [.command])
-                    .help("缩小 (⌘-)")
+                    .disabled(!appState.canZoomActiveDocument)
+                    .help(appState.canZoomActiveDocument ? "缩小 (⌘-)" : "系统预览模式不支持工具栏缩放")
 
                     Button {
-                        controller.resetZoom()
+                        appState.resetZoom()
                     } label: {
-                        Text("\(Int(round(controller.zoom * 100)))%")
+                        Text(appState.canZoomActiveDocument ? "\(Int(round(appState.activeZoom * 100)))%" : "自动")
                             .font(ThemeTypography.monospacedValue)
                             .monospacedDigit()
                             .frame(minWidth: 46)
                     }
                     .keyboardShortcut("0", modifiers: [.command])
-                    .help("恢复 100% (⌘0)")
+                    .disabled(!appState.canZoomActiveDocument)
+                    .help(appState.canZoomActiveDocument ? "恢复 100% (⌘0)" : "系统预览模式不支持工具栏缩放")
 
                     Button {
-                        controller.setZoom(controller.zoom + 0.25)
+                        appState.setZoom(appState.activeZoom + 0.25)
                     } label: {
                         Label("放大", systemImage: "plus")
                     }
                     .keyboardShortcut("=", modifiers: [.command])
-                    .help("放大 (⌘=)")
+                    .disabled(!appState.canZoomActiveDocument)
+                    .help(appState.canZoomActiveDocument ? "放大 (⌘=)" : "系统预览模式不支持工具栏缩放")
+                }
+
+                if activeMode == .pdfKit {
+                    Button {
+                        pdfController.fitWidth()
+                    } label: {
+                        Label("适应宽度", systemImage: "arrow.left.and.right.righttriangle.left.righttriangle.right")
+                    }
+                    .disabled(!appState.canZoomActiveDocument)
+                    .help("适应窗口宽度")
                 }
 
                 Button {
-                    if controller.isSearchPresented {
-                        controller.dismissSearch()
+                    if appState.isActiveSearchPresented {
+                        appState.dismissSearch()
                     } else {
                         appState.presentSearch()
                     }
                 } label: {
                     Label("查找", systemImage: "magnifyingglass")
                 }
-                .foregroundColor(controller.isSearchPresented ? .accentColor : .primary)
+                .foregroundColor(appState.isActiveSearchPresented ? .accentColor : .primary)
                 .keyboardShortcut("f", modifiers: [.command])
-                .help("全文检索 (⌘F)")
+                .disabled(!appState.canSearchActiveDocument)
+                .help(appState.canSearchActiveDocument ? "全文检索 (⌘F)" : (activeMode == .quickLook ? "系统预览模式不支持结构化全文检索" : "当前状态不可检索"))
 
-                if let warnings = controller.metadata?.warnings, !warnings.isEmpty {
+                if activeMode == .jzOffice, let warnings = controller.metadata?.warnings, !warnings.isEmpty {
                     Button {
                         appState.showWarningsSheet = true
                     } label: {
@@ -213,14 +341,22 @@ struct DocumentReaderView: View {
                 }
 
                 Menu {
+                    Button("用默认应用打开") {
+                        appState.openWithDefaultApp(fileURL)
+                    }
+
+                    Divider()
+
                     Button("导出为矢量 PDF…") {
                         appState.exportPDF(for: fileURL)
                     }
                     .keyboardShortcut("e", modifiers: [.command])
+                    .disabled(!appState.canExportOfficeDocument)
 
                     Button("导出当前页为高清 PNG…") {
                         appState.exportCurrentPagePNG()
                     }
+                    .disabled(!appState.canExportOfficeDocument)
 
                     Divider()
 
@@ -232,7 +368,7 @@ struct DocumentReaderView: View {
                         appState.pickFileWithPanel()
                     }
                 } label: {
-                    Label("导出", systemImage: "square.and.arrow.up")
+                    Label("更多", systemImage: "square.and.arrow.up")
                 }
                 .help("导出或更多操作")
             }

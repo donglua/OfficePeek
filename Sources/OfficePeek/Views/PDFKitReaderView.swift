@@ -1,0 +1,491 @@
+import SwiftUI
+import AppKit
+import PDFKit
+import OfficePeekKit
+
+/// PDFKit 阅读器状态控制器（页码、缩放、加密解锁与文档内高亮搜索）
+@MainActor
+public final class PDFReaderController: ObservableObject {
+    @Published public private(set) var document: PDFDocument?
+    @Published public private(set) var fileURL: URL?
+    @Published public private(set) var currentPage: Int = 1
+    @Published public private(set) var pageCount: Int = 0
+    @Published public private(set) var zoom: Double = 1.0
+    @Published public private(set) var isLocked: Bool = false
+    @Published public private(set) var unlockErrorMessage: String?
+    @Published public private(set) var loadErrorMessage: String?
+
+    @Published public var isSearchPresented: Bool = false
+    @Published public var searchQuery: String = ""
+    @Published public private(set) var searchResults: [PDFSelection] = []
+    @Published public private(set) var currentSearchIndex: Int = 0
+    @Published public private(set) var hasCompletedSearch: Bool = false
+
+    private weak var pdfView: PDFView?
+    private var isUpdatingScaleInternally = false
+
+    public init() {}
+
+    // MARK: - Pure helpers (unit-testable)
+
+    public static func clampedPage(_ page: Int, pageCount: Int) -> Int {
+        guard pageCount > 0 else { return 1 }
+        return max(1, min(pageCount, page))
+    }
+
+    public static func clampedZoom(_ zoom: Double) -> Double {
+        max(0.25, min(5.0, zoom))
+    }
+
+    public static func nextSearchIndex(current: Int, count: Int, forward: Bool) -> Int {
+        guard count > 0 else { return 0 }
+        let normalized = ((current % count) + count) % count
+        return forward ? (normalized + 1) % count : (normalized - 1 + count) % count
+    }
+
+    // MARK: - Lifecycle
+
+    public func attach(_ view: PDFView) {
+        self.pdfView = view
+        if view.document !== document {
+            view.document = document
+        }
+        syncZoomFromView()
+        syncPageFromView()
+    }
+
+    public func load(url: URL) {
+        reset()
+        let stdURL = url.standardizedFileURL
+        fileURL = stdURL
+
+        guard let doc = PDFDocument(url: stdURL) else {
+            loadErrorMessage = "无法读取 PDF 文件，文件可能已损坏或格式不受支持。"
+            return
+        }
+
+        document = doc
+        if doc.isLocked {
+            isLocked = true
+            pageCount = 0
+            currentPage = 1
+        } else {
+            isLocked = false
+            pageCount = max(0, doc.pageCount)
+            currentPage = 1
+        }
+
+        if let pdfView {
+            pdfView.document = doc
+            pdfView.autoScales = true
+            syncZoomFromView()
+            syncPageFromView()
+        }
+    }
+
+    public func reset() {
+        dismissSearch()
+        document = nil
+        fileURL = nil
+        currentPage = 1
+        pageCount = 0
+        zoom = 1.0
+        isLocked = false
+        unlockErrorMessage = nil
+        loadErrorMessage = nil
+        pdfView?.document = nil
+        pdfView?.highlightedSelections = nil
+    }
+
+    // MARK: - Password Unlock
+
+    @discardableResult
+    public func unlock(password: String) -> Bool {
+        guard let doc = document else { return false }
+        let unlocked = doc.unlock(withPassword: password)
+        if unlocked {
+            isLocked = false
+            unlockErrorMessage = nil
+            pageCount = max(0, doc.pageCount)
+            currentPage = 1
+            if let pdfView {
+                pdfView.document = doc
+                pdfView.autoScales = true
+                if let firstPage = doc.page(at: 0) {
+                    pdfView.go(to: firstPage)
+                }
+                syncZoomFromView()
+                syncPageFromView()
+            }
+        } else {
+            unlockErrorMessage = "密码不正确，请重新输入。"
+        }
+        return unlocked
+    }
+
+    // MARK: - Navigation & Zoom
+
+    public func jumpToPage(_ page: Int) {
+        guard let doc = document, !isLocked, doc.pageCount > 0 else { return }
+        let target = Self.clampedPage(page, pageCount: doc.pageCount)
+        currentPage = target
+        if let pdfPage = doc.page(at: target - 1) {
+            pdfView?.go(to: pdfPage)
+        }
+    }
+
+    public func setZoom(_ newZoom: Double) {
+        let clamped = Self.clampedZoom(newZoom)
+        zoom = clamped
+        guard let pdfView else { return }
+        isUpdatingScaleInternally = true
+        pdfView.autoScales = false
+        pdfView.scaleFactor = CGFloat(clamped)
+        isUpdatingScaleInternally = false
+    }
+
+    public func resetZoom() {
+        setZoom(1.0)
+    }
+
+    public func fitWidth() {
+        guard let pdfView else { return }
+        isUpdatingScaleInternally = true
+        pdfView.autoScales = true
+        isUpdatingScaleInternally = false
+        syncZoomFromView()
+    }
+
+    func syncPageFromView() {
+        guard let pdfView,
+              let doc = pdfView.document,
+              !isLocked,
+              let page = pdfView.currentPage else {
+            return
+        }
+        let idx = doc.index(for: page)
+        if idx != NSNotFound {
+            let oneBased = idx + 1
+            if currentPage != oneBased {
+                currentPage = oneBased
+            }
+        }
+    }
+
+    func syncZoomFromView() {
+        guard !isUpdatingScaleInternally, let pdfView else { return }
+        let scale = Double(pdfView.scaleFactor)
+        if scale.isFinite && scale > 0 && abs(scale - zoom) > 0.005 {
+            zoom = Self.clampedZoom(scale)
+        }
+    }
+
+    // MARK: - In-Document Search
+
+    public func presentSearch() {
+        guard document != nil, !isLocked, loadErrorMessage == nil else { return }
+        isSearchPresented = true
+    }
+
+    public func dismissSearch() {
+        isSearchPresented = false
+        searchQuery = ""
+        searchResults = []
+        currentSearchIndex = 0
+        hasCompletedSearch = false
+        pdfView?.highlightedSelections = nil
+        pdfView?.clearSelection()
+    }
+
+    public func performSearch(_ query: String) {
+        searchQuery = query
+        let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty, let doc = document, !isLocked else {
+            searchResults = []
+            currentSearchIndex = 0
+            hasCompletedSearch = false
+            pdfView?.highlightedSelections = nil
+            pdfView?.clearSelection()
+            return
+        }
+
+        let matches = doc.findString(trimmed, withOptions: [.caseInsensitive])
+        searchResults = matches
+        currentSearchIndex = 0
+        hasCompletedSearch = true
+        pdfView?.highlightedSelections = matches.isEmpty ? nil : matches
+
+        if let first = matches.first {
+            focusSelection(first)
+        } else {
+            pdfView?.clearSelection()
+        }
+    }
+
+    public func findNext() {
+        guard !searchResults.isEmpty else { return }
+        currentSearchIndex = Self.nextSearchIndex(
+            current: currentSearchIndex,
+            count: searchResults.count,
+            forward: true
+        )
+        focusSelection(searchResults[currentSearchIndex])
+    }
+
+    public func findPrevious() {
+        guard !searchResults.isEmpty else { return }
+        currentSearchIndex = Self.nextSearchIndex(
+            current: currentSearchIndex,
+            count: searchResults.count,
+            forward: false
+        )
+        focusSelection(searchResults[currentSearchIndex])
+    }
+
+    private func focusSelection(_ selection: PDFSelection) {
+        pdfView?.setCurrentSelection(selection, animate: true)
+        pdfView?.go(to: selection)
+        syncPageFromView()
+    }
+}
+
+/// PDFKit `PDFView` 的 SwiftUI 封装（连续滚动、文本选择/复制、缩放与页码同步）
+struct PDFKitViewRepresentable: NSViewRepresentable {
+    @ObservedObject var controller: PDFReaderController
+
+    func makeCoordinator() -> Coordinator {
+        Coordinator(controller: controller)
+    }
+
+    func makeNSView(context: Context) -> PDFView {
+        let view = PDFView()
+        view.autoScales = true
+        view.displayMode = .singlePageContinuous
+        view.displayDirection = .vertical
+        view.displaysPageBreaks = true
+        view.backgroundColor = NSColor.underPageBackgroundColor
+
+        context.coordinator.observe(view)
+        controller.attach(view)
+        return view
+    }
+
+    func updateNSView(_ nsView: PDFView, context: Context) {
+        if nsView.document !== controller.document {
+            nsView.document = controller.document
+            nsView.autoScales = true
+            controller.syncZoomFromView()
+            controller.syncPageFromView()
+        }
+    }
+
+    static func dismantleNSView(_ nsView: PDFView, coordinator: Coordinator) {
+        coordinator.stopObserving()
+        nsView.highlightedSelections = nil
+        nsView.document = nil
+    }
+
+    final class Coordinator: NSObject {
+        private let controller: PDFReaderController
+        private var observers: [NSObjectProtocol] = []
+
+        init(controller: PDFReaderController) {
+            self.controller = controller
+        }
+
+        func observe(_ pdfView: PDFView) {
+            stopObserving()
+            let nc = NotificationCenter.default
+            let pageObs = nc.addObserver(
+                forName: Notification.Name.PDFViewPageChanged,
+                object: pdfView,
+                queue: .main
+            ) { [weak self] _ in
+                Task { @MainActor in
+                    self?.controller.syncPageFromView()
+                }
+            }
+            let scaleObs = nc.addObserver(
+                forName: Notification.Name.PDFViewScaleChanged,
+                object: pdfView,
+                queue: .main
+            ) { [weak self] _ in
+                Task { @MainActor in
+                    self?.controller.syncZoomFromView()
+                }
+            }
+            observers = [pageObs, scaleObs]
+        }
+
+        func stopObserving() {
+            let nc = NotificationCenter.default
+            for obs in observers {
+                nc.removeObserver(obs)
+            }
+            observers.removeAll()
+        }
+
+        deinit {
+            stopObserving()
+        }
+    }
+}
+
+/// PDF 内嵌搜索栏
+struct PDFSearchBarView: View {
+    @ObservedObject var controller: PDFReaderController
+    @FocusState private var isFieldFocused: Bool
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Image(systemName: "magnifyingglass")
+                .font(.system(size: 12, weight: .medium))
+                .foregroundColor(.secondary)
+
+            TextField("在 PDF 中查找…", text: Binding(
+                get: { controller.searchQuery },
+                set: { controller.performSearch($0) }
+            ))
+            .textFieldStyle(.plain)
+            .font(.system(size: 12.5))
+            .focused($isFieldFocused)
+            .onSubmit {
+                controller.findNext()
+            }
+
+            if controller.hasCompletedSearch {
+                if controller.searchResults.isEmpty {
+                    Text("无匹配结果")
+                        .font(ThemeTypography.bodySecondary)
+                        .foregroundColor(.orange)
+                } else {
+                    Text("\(controller.currentSearchIndex + 1) / \(controller.searchResults.count)")
+                        .font(ThemeTypography.monospacedValue)
+                        .monospacedDigit()
+                        .foregroundColor(.secondary)
+                }
+            }
+
+            HStack(spacing: 2) {
+                Button {
+                    controller.findPrevious()
+                } label: {
+                    Image(systemName: "chevron.up")
+                        .font(.system(size: 11, weight: .semibold))
+                }
+                .buttonStyle(.borderless)
+                .disabled(controller.searchResults.isEmpty)
+                .help("上一个匹配 (⌘⇧G)")
+
+                Button {
+                    controller.findNext()
+                } label: {
+                    Image(systemName: "chevron.down")
+                        .font(.system(size: 11, weight: .semibold))
+                }
+                .buttonStyle(.borderless)
+                .disabled(controller.searchResults.isEmpty)
+                .help("下一个匹配 (⌘G)")
+            }
+
+            Button {
+                controller.dismissSearch()
+            } label: {
+                Image(systemName: "xmark.circle.fill")
+                    .font(.system(size: 12))
+                    .foregroundColor(.secondary)
+            }
+            .buttonStyle(.plain)
+            .help("关闭查找栏 (Esc)")
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 7)
+        .background(.regularMaterial)
+        .overlay(alignment: .bottom) {
+            Rectangle()
+                .fill(ThemeColor.hairlineSeparator)
+                .frame(height: 1)
+        }
+        .onAppear {
+            isFieldFocused = true
+        }
+    }
+}
+
+/// 加密 PDF 密码解锁提示卡片
+struct PDFPasswordPromptView: View {
+    let fileURL: URL
+    @ObservedObject var controller: PDFReaderController
+    let onOpenWithDefaultApp: () -> Void
+
+    private typealias ViewState = SwiftUI.State
+    @ViewState private var password: String = ""
+
+    var body: some View {
+        VStack(spacing: 16) {
+            ZStack {
+                RoundedRectangle(cornerRadius: ThemeRadius.large, style: .continuous)
+                    .fill(ThemeColor.pdfTint)
+                    .frame(width: 56, height: 56)
+                Image(systemName: "lock.doc.fill")
+                    .font(.system(size: 26, weight: .semibold))
+                    .foregroundColor(ThemeColor.pdfPrimary)
+            }
+
+            VStack(spacing: 4) {
+                Text("此 PDF 已加密")
+                    .font(.system(size: 16, weight: .semibold))
+                Text(fileURL.lastPathComponent)
+                    .font(ThemeTypography.bodySecondary)
+                    .foregroundColor(.secondary)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+            }
+
+            SecureField("输入打开密码", text: $password)
+                .textFieldStyle(.roundedBorder)
+                .frame(width: 260)
+                .onSubmit {
+                    submitPassword()
+                }
+
+            if let error = controller.unlockErrorMessage {
+                Text(error)
+                    .font(ThemeTypography.bodySecondary)
+                    .foregroundColor(.red)
+            }
+
+            HStack(spacing: 10) {
+                Button("用默认应用打开") {
+                    onOpenWithDefaultApp()
+                }
+                .buttonStyle(.bordered)
+
+                Button("解锁") {
+                    submitPassword()
+                }
+                .buttonStyle(.borderedProminent)
+                .keyboardShortcut(.defaultAction)
+                .disabled(password.isEmpty)
+            }
+        }
+        .padding(32)
+        .background(
+            RoundedRectangle(cornerRadius: ThemeRadius.extraLarge, style: .continuous)
+                .fill(ThemeColor.cardBackground)
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: ThemeRadius.extraLarge, style: .continuous)
+                .strokeBorder(ThemeColor.subtleBorder, lineWidth: 1)
+        )
+        .shadow(color: Color.black.opacity(0.08), radius: 14, x: 0, y: 6)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    private func submitPassword() {
+        guard !password.isEmpty else { return }
+        if controller.unlock(password: password) {
+            password = ""
+        }
+    }
+}

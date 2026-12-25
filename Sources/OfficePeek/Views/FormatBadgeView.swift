@@ -6,11 +6,13 @@ public struct FormatBadgeView: View {
     public let kind: OfficeKind
     public let label: String?
     public var compact: Bool
+    public let tintColor: Color?
 
-    public init(kind: OfficeKind, label: String? = nil, compact: Bool = false) {
+    public init(kind: OfficeKind, label: String? = nil, compact: Bool = false, tintColor: Color? = nil) {
         self.kind = kind
         self.label = label
         self.compact = compact
+        self.tintColor = tintColor
     }
 
     /// 结合底层文档类型与文件扩展名解析徽章展示文案（CSV / TSV 复用 XLSX 表格引擎，界面上直观区分）
@@ -49,7 +51,7 @@ public struct FormatBadgeView: View {
             .padding(.vertical, verticalPadding)
             .background(
                 RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-                    .fill(ThemeColor.color(for: kind))
+                    .fill(tintColor ?? ThemeColor.color(for: kind))
             )
             .overlay(
                 RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)

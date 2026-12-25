@@ -36,13 +36,31 @@ public struct RecentFileCardView: View {
     }
 
     private var formatSymbolName: String {
-        switch item.format {
-        case .docx:
-            return "doc.text.fill"
-        case .pptx:
-            return "play.rectangle.fill"
-        case .xlsx:
-            return "tablecells.fill"
+        switch item.effectiveViewerMode {
+        case .pdfKit:
+            return "doc.richtext.fill"
+        case .quickLook:
+            return "eye.fill"
+        case .jzOffice:
+            switch item.format {
+            case .docx:
+                return "doc.text.fill"
+            case .pptx:
+                return "play.rectangle.fill"
+            case .xlsx:
+                return "tablecells.fill"
+            }
+        }
+    }
+
+    private var badgeTintColor: Color? {
+        switch item.effectiveViewerMode {
+        case .pdfKit:
+            return ThemeColor.pdfPrimary
+        case .quickLook:
+            return ThemeColor.quickLookPrimary
+        case .jzOffice:
+            return nil
         }
     }
 
@@ -178,8 +196,9 @@ public struct RecentFileCardView: View {
                     }
                     FormatBadgeView(
                         kind: item.format,
-                        label: FormatBadgeView.badgeLabel(for: item.format, fileURL: item.fileURL),
-                        compact: true
+                        label: DocumentRouter.badgeLabel(for: item.fileURL, fallbackFormat: item.format),
+                        compact: true,
+                        tintColor: badgeTintColor
                     )
                 }
             }
@@ -189,15 +208,23 @@ public struct RecentFileCardView: View {
 
     private var placeholderPaperView: some View {
         ZStack {
+            let accent = badgeTintColor ?? ThemeColor.color(for: item.format)
+            let tint: Color = {
+                switch item.effectiveViewerMode {
+                case .pdfKit: return ThemeColor.pdfTint
+                case .quickLook: return ThemeColor.quickLookTint
+                case .jzOffice: return ThemeColor.tint(for: item.format)
+                }
+            }()
             RoundedRectangle(cornerRadius: ThemeRadius.small, style: .continuous)
                 .fill(ThemeColor.cardBackground)
                 .overlay(
                     RoundedRectangle(cornerRadius: ThemeRadius.small, style: .continuous)
-                        .fill(ThemeColor.tint(for: item.format).opacity(0.65))
+                        .fill(tint.opacity(0.65))
                 )
                 .overlay(
                     RoundedRectangle(cornerRadius: ThemeRadius.small, style: .continuous)
-                        .strokeBorder(ThemeColor.color(for: item.format).opacity(0.22), lineWidth: 0.75)
+                        .strokeBorder(accent.opacity(0.22), lineWidth: 0.75)
                 )
                 .shadow(
                     color: Color.black.opacity(isHovered ? 0.14 : 0.06),
@@ -210,7 +237,7 @@ public struct RecentFileCardView: View {
 
             Image(systemName: formatSymbolName)
                 .font(.system(size: 34, weight: .semibold))
-                .foregroundColor(ThemeColor.color(for: item.format).opacity(0.32))
+                .foregroundColor(accent.opacity(0.32))
         }
     }
 

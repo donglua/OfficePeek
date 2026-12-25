@@ -17,9 +17,15 @@ public struct RecentFileRecord: Codable, Identifiable, Equatable, Sendable {
     public var fileSizeBytes: Int64
     public var lastOpenedAt: Date
     public var isPinned: Bool
+    /// 可选的预览后端标识（旧版 recent_files.json 缺省时为 nil，兼容视为按扩展名路由）
+    public var viewerMode: DocumentViewerMode?
 
     public var fileURL: URL {
         URL(fileURLWithPath: path)
+    }
+
+    public var effectiveViewerMode: DocumentViewerMode {
+        viewerMode ?? DocumentRouter.route(for: fileURL).mode
     }
 
     public var formattedFileSize: String {
@@ -27,19 +33,26 @@ public struct RecentFileRecord: Codable, Identifiable, Equatable, Sendable {
     }
 
     public var pageSummary: String {
-        switch format {
-        case .docx:
-            return "Word 文档"
-        case .pptx:
-            return "\(pageCount) 张幻灯片"
-        case .xlsx:
-            switch fileURL.pathExtension.lowercased() {
-            case "csv":
-                return "CSV 数据表"
-            case "tsv":
-                return "TSV 数据表"
-            default:
-                return "\(pageCount) 个工作表"
+        switch effectiveViewerMode {
+        case .pdfKit:
+            return pageCount > 0 ? "\(pageCount) 页 PDF" : "PDF 文档"
+        case .quickLook:
+            return "系统预览"
+        case .jzOffice:
+            switch format {
+            case .docx:
+                return "Word 文档"
+            case .pptx:
+                return "\(pageCount) 张幻灯片"
+            case .xlsx:
+                switch fileURL.pathExtension.lowercased() {
+                case "csv":
+                    return "CSV 数据表"
+                case "tsv":
+                    return "TSV 数据表"
+                default:
+                    return "\(pageCount) 个工作表"
+                }
             }
         }
     }
@@ -84,7 +97,8 @@ public struct RecentFileRecord: Codable, Identifiable, Equatable, Sendable {
         sheetNames: [String],
         fileSizeBytes: Int64,
         lastOpenedAt: Date = Date(),
-        isPinned: Bool = false
+        isPinned: Bool = false,
+        viewerMode: DocumentViewerMode? = nil
     ) {
         self.path = path
         self.displayName = displayName
@@ -94,6 +108,7 @@ public struct RecentFileRecord: Codable, Identifiable, Equatable, Sendable {
         self.fileSizeBytes = fileSizeBytes
         self.lastOpenedAt = lastOpenedAt
         self.isPinned = isPinned
+        self.viewerMode = viewerMode
     }
 }
 
@@ -152,6 +167,8 @@ public final class RecentFilesStore: ObservableObject {
     @Published public private(set) var docxCount: Int = 0
     @Published public private(set) var pptxCount: Int = 0
     @Published public private(set) var xlsxCount: Int = 0
+    @Published public private(set) var pdfCount: Int = 0
+    @Published public private(set) var legacyCount: Int = 0
     @Published public private(set) var thumbnails: [String: NSImage] = [:]
     @Published public var searchQuery: String = "" {
         didSet {
@@ -199,16 +216,27 @@ public final class RecentFilesStore: ObservableObject {
         var docx = 0
         var pptx = 0
         var xlsx = 0
+        var pdf = 0
+        var legacy = 0
         for record in records {
-            switch record.format {
-            case .docx: docx += 1
-            case .pptx: pptx += 1
-            case .xlsx: xlsx += 1
+            switch record.effectiveViewerMode {
+            case .pdfKit:
+                pdf += 1
+            case .quickLook:
+                legacy += 1
+            case .jzOffice:
+                switch record.format {
+                case .docx: docx += 1
+                case .pptx: pptx += 1
+                case .xlsx: xlsx += 1
+                }
             }
         }
         docxCount = docx
         pptxCount = pptx
         xlsxCount = xlsx
+        pdfCount = pdf
+        legacyCount = legacy
     }
 
     private func recomputeFilteredRecords() {
@@ -247,6 +275,42 @@ public final class RecentFilesStore: ObservableObject {
         return commitOpenedRecord(url: stdURL, meta: meta, size: Self.fileSize(atPath: stdURL.path), now: now)
     }
 
+    /// 登记 PDF 或 QuickLook 系统预览文件（不调用 JZOfficeKit 解析，保持旧版 JSON 兼容）
+    @discardableResult
+    public func recordOpenedNonOffice(
+        url: URL,
+        viewerMode: DocumentViewerMode,
+        pageCount: Int = 0,
+        now: Date = Date()
+    ) -> RecentFileRecord {
+        let stdURL = url.standardizedFileURL
+        let path = stdURL.path
+        let existingPin = records.first(where: { $0.path == path })?.isPinned ?? false
+        let fallbackFormat: OfficeKind
+        switch stdURL.pathExtension.lowercased() {
+        case "ppt":
+            fallbackFormat = .pptx
+        case "xls":
+            fallbackFormat = .xlsx
+        default:
+            fallbackFormat = .docx
+        }
+        let item = RecentFileRecord(
+            path: path,
+            displayName: stdURL.lastPathComponent,
+            format: fallbackFormat,
+            pageCount: max(0, pageCount),
+            sheetNames: [],
+            fileSizeBytes: Self.fileSize(atPath: path),
+            lastOpenedAt: now,
+            isPinned: existingPin,
+            viewerMode: viewerMode
+        )
+        upsert(item)
+        saveToDisk()
+        return item
+    }
+
     /// 异步读取轻量元数据并登记打开的文档，同时生成或刷新首页缩略图
     @discardableResult
     public func recordOpened(url: URL, now: Date = Date()) async -> RecentFileRecord? {
@@ -268,6 +332,9 @@ public final class RecentFilesStore: ObservableObject {
     }
 
     public func loadThumbnailIfNeeded(for record: RecentFileRecord, forceRefresh: Bool = false) async {
+        guard record.effectiveViewerMode == .jzOffice else {
+            return
+        }
         if !forceRefresh && thumbnails[record.id] != nil {
             return
         }
@@ -420,7 +487,8 @@ public final class RecentFilesStore: ObservableObject {
             sheetNames: meta.sheetNames,
             fileSizeBytes: size,
             lastOpenedAt: now,
-            isPinned: existingPin
+            isPinned: existingPin,
+            viewerMode: .jzOffice
         )
         upsert(item)
         saveToDisk()

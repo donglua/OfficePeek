@@ -10,8 +10,11 @@ import OfficePeekKit
 /// - DOCX：有标题大纲时展示可点击大纲目录与文档信息切换，无大纲时展示版面概览
 struct DocumentSidebarView: View {
     let fileURL: URL
+    let activeRoute: DocumentRoute?
     @ObservedObject var controller: OfficePreviewController
+    @ObservedObject var pdfController: PDFReaderController
     @ObservedObject var pageThumbnailCache: PageThumbnailCache
+    let onOpenWithDefaultApp: () -> Void
 
     private enum DocxSidebarTab: Hashable {
         case outline
@@ -22,6 +25,10 @@ struct DocumentSidebarView: View {
     @ViewState private var docxTab: DocxSidebarTab = .outline
     @ViewState private var selectedOutlineBlock: Int? = nil
 
+    private var activeMode: DocumentViewerMode {
+        activeRoute?.mode ?? .jzOffice
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             sidebarHeader
@@ -29,24 +36,31 @@ struct DocumentSidebarView: View {
                 .fill(ThemeColor.hairlineSeparator)
                 .frame(height: 1)
 
-            if let meta = controller.metadata {
-                switch meta.format {
-                case .pptx:
-                    pptxSlideThumbnailsList(pageCount: meta.pageCount)
-                case .xlsx:
-                    xlsxSheetsOutline(sheets: meta.sheetNames)
-                case .docx:
-                    docxInspector(meta: meta)
-                }
-            } else {
-                Spacer()
-                HStack {
+            switch activeMode {
+            case .pdfKit:
+                pdfInfoScroll
+            case .quickLook:
+                quickLookInfoScroll
+            case .jzOffice:
+                if let meta = controller.metadata {
+                    switch meta.format {
+                    case .pptx:
+                        pptxSlideThumbnailsList(pageCount: meta.pageCount)
+                    case .xlsx:
+                        xlsxSheetsOutline(sheets: meta.sheetNames)
+                    case .docx:
+                        docxInspector(meta: meta)
+                    }
+                } else {
                     Spacer()
-                    ProgressView()
-                        .controlSize(.small)
+                    HStack {
+                        Spacer()
+                        ProgressView()
+                            .controlSize(.small)
+                        Spacer()
+                    }
                     Spacer()
                 }
-                Spacer()
             }
         }
         .frame(width: 228)
@@ -83,38 +97,59 @@ struct DocumentSidebarView: View {
     }
 
     private var headerSymbol: String? {
-        guard let kind = controller.metadata?.format else { return nil }
-        switch kind {
-        case .pptx:
-            return "play.rectangle"
-        case .xlsx:
-            return "tablecells"
-        case .docx:
-            return controller.outline.isEmpty ? "info.circle" : "list.bullet.indent"
+        switch activeMode {
+        case .pdfKit:
+            return "doc.richtext"
+        case .quickLook:
+            return "eye"
+        case .jzOffice:
+            guard let kind = controller.metadata?.format else { return nil }
+            switch kind {
+            case .pptx:
+                return "play.rectangle"
+            case .xlsx:
+                return "tablecells"
+            case .docx:
+                return controller.outline.isEmpty ? "info.circle" : "list.bullet.indent"
+            }
         }
     }
 
     private var sidebarTitle: String {
-        guard let kind = controller.metadata?.format else { return "文档导航" }
-        switch kind {
-        case .pptx:
-            return "幻灯片导航"
-        case .xlsx:
-            return "工作表目录"
-        case .docx:
-            return controller.outline.isEmpty ? "文档信息与概览" : "文档大纲与信息"
+        switch activeMode {
+        case .pdfKit:
+            return "PDF 文档信息"
+        case .quickLook:
+            return "系统预览信息"
+        case .jzOffice:
+            guard let kind = controller.metadata?.format else { return "文档导航" }
+            switch kind {
+            case .pptx:
+                return "幻灯片导航"
+            case .xlsx:
+                return "工作表目录"
+            case .docx:
+                return controller.outline.isEmpty ? "文档信息与概览" : "文档大纲与信息"
+            }
         }
     }
 
     private var headerCountText: String? {
-        guard let kind = controller.metadata?.format else { return nil }
-        switch kind {
-        case .pptx:
-            return "\(controller.pageCount)"
-        case .xlsx:
-            return "\(controller.sheetNames.count)"
-        case .docx:
-            return controller.outline.isEmpty ? nil : "\(controller.outline.count)"
+        switch activeMode {
+        case .pdfKit:
+            return pdfController.pageCount > 0 ? "\(pdfController.pageCount)" : nil
+        case .quickLook:
+            return nil
+        case .jzOffice:
+            guard let kind = controller.metadata?.format else { return nil }
+            switch kind {
+            case .pptx:
+                return "\(controller.pageCount)"
+            case .xlsx:
+                return "\(controller.sheetNames.count)"
+            case .docx:
+                return controller.outline.isEmpty ? nil : "\(controller.outline.count)"
+            }
         }
     }
 
@@ -332,6 +367,105 @@ struct DocumentSidebarView: View {
                         }
                     }
                 }
+            }
+            .padding(12)
+        }
+    }
+
+    private var pdfInfoScroll: some View {
+        let formattedSize = formattedFileSizeString()
+        return ScrollView(.vertical, showsIndicators: true) {
+            VStack(alignment: .leading, spacing: 14) {
+                VStack(spacing: 8) {
+                    infoRow(label: "格式", value: "PDF (PDFKit)")
+                    Rectangle().fill(ThemeColor.hairlineSeparator).frame(height: 1)
+                    infoRow(label: "页数", value: pdfController.isLocked ? "已加密" : "\(pdfController.pageCount) 页")
+                    if let formattedSize {
+                        Rectangle().fill(ThemeColor.hairlineSeparator).frame(height: 1)
+                        infoRow(label: "文件大小", value: formattedSize)
+                    }
+                }
+                .padding(11)
+                .background(
+                    RoundedRectangle(cornerRadius: ThemeRadius.medium, style: .continuous)
+                        .fill(ThemeColor.cardBackground.opacity(0.65))
+                )
+                .overlay(
+                    RoundedRectangle(cornerRadius: ThemeRadius.medium, style: .continuous)
+                        .strokeBorder(ThemeColor.subtleBorder, lineWidth: 0.75)
+                )
+
+                Button(action: onOpenWithDefaultApp) {
+                    Label("用默认应用打开", systemImage: "arrow.up.forward.app")
+                        .font(.system(size: 12, weight: .medium))
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 6)
+                }
+                .buttonStyle(.bordered)
+                .controlSize(.small)
+
+                Button {
+                    NSWorkspace.shared.activateFileViewerSelecting([fileURL])
+                } label: {
+                    Label("在 Finder 中显示", systemImage: "folder")
+                        .font(.system(size: 12, weight: .medium))
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 6)
+                }
+                .buttonStyle(.bordered)
+                .controlSize(.small)
+            }
+            .padding(12)
+        }
+    }
+
+    private var quickLookInfoScroll: some View {
+        let formattedSize = formattedFileSizeString()
+        return ScrollView(.vertical, showsIndicators: true) {
+            VStack(alignment: .leading, spacing: 14) {
+                VStack(spacing: 8) {
+                    infoRow(label: "预览引擎", value: "QuickLook")
+                    Rectangle().fill(ThemeColor.hairlineSeparator).frame(height: 1)
+                    infoRow(label: "扩展名", value: DocumentRouter.badgeLabel(for: fileURL))
+                    if let formattedSize {
+                        Rectangle().fill(ThemeColor.hairlineSeparator).frame(height: 1)
+                        infoRow(label: "文件大小", value: formattedSize)
+                    }
+                }
+                .padding(11)
+                .background(
+                    RoundedRectangle(cornerRadius: ThemeRadius.medium, style: .continuous)
+                        .fill(ThemeColor.cardBackground.opacity(0.65))
+                )
+                .overlay(
+                    RoundedRectangle(cornerRadius: ThemeRadius.medium, style: .continuous)
+                        .strokeBorder(ThemeColor.subtleBorder, lineWidth: 0.75)
+                )
+
+                Text("当前为系统离线预览降级模式，不支持结构化全文检索与精确页码跳转。")
+                    .font(ThemeTypography.bodySecondary)
+                    .foregroundColor(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+
+                Button(action: onOpenWithDefaultApp) {
+                    Label("用默认应用打开", systemImage: "arrow.up.forward.app")
+                        .font(.system(size: 12, weight: .medium))
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 6)
+                }
+                .buttonStyle(.borderedProminent)
+                .controlSize(.small)
+
+                Button {
+                    NSWorkspace.shared.activateFileViewerSelecting([fileURL])
+                } label: {
+                    Label("在 Finder 中显示", systemImage: "folder")
+                        .font(.system(size: 12, weight: .medium))
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 6)
+                }
+                .buttonStyle(.bordered)
+                .controlSize(.small)
             }
             .padding(12)
         }
