@@ -1,6 +1,15 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+# In CI, mirror output to a log file and, on failure, surface its tail as an
+# error annotation: run logs need admin rights to download, annotations do not.
+if [[ "${CI:-}" == "true" && -z "${OFFICEPEEK_BUILD_LOG:-}" ]]; then
+    OFFICEPEEK_BUILD_LOG="$(mktemp -t officepeek-build.XXXXXX.log)"
+    export OFFICEPEEK_BUILD_LOG
+    exec > >(tee "${OFFICEPEEK_BUILD_LOG}") 2>&1
+    trap 'status=$?; if [[ ${status} -ne 0 ]]; then sleep 1; echo "::error::$(tail -c 6000 "${OFFICEPEEK_BUILD_LOG}" | python3 -c "import sys; print(sys.stdin.read().replace(chr(37),chr(37)+\"25\").replace(chr(13),chr(37)+\"0D\").replace(chr(10),chr(37)+\"0A\"))")"; fi' EXIT
+fi
+
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 if [[ -d "${ROOT_DIR}/../JZOfficeAndroid" ]]; then
     JZ_OFFICE_ROOT="$(cd "${ROOT_DIR}/../JZOfficeAndroid" && pwd)"
