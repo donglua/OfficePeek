@@ -17,7 +17,8 @@ APP_ZIP="${ROOT_DIR}/build/OfficePeek.app.zip"
 
 if [[ ! -d "${JZ_OFFICE_ROOT}/viewer-macos/libs/CJZOffice.xcframework" ]]; then
     echo "==> [0/3] Building CJZOffice.xcframework in JZOfficeKit..."
-    "${JZ_OFFICE_ROOT}/scripts/build-macos.sh"
+    # JZOfficeKit ships this script without the executable bit (100644); invoke via bash.
+    bash "${JZ_OFFICE_ROOT}/scripts/build-macos.sh"
 fi
 
 echo "==> [1/3] Running OfficePeek unit tests..."
