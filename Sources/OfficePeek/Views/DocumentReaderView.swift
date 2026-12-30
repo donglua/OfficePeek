@@ -268,19 +268,14 @@ struct DocumentReaderView: View {
                                 .textFieldStyle(.roundedBorder)
                                 .frame(width: 64)
                                 .onSubmit {
-                                    if let target = Int(pageJumpInput.trimmingCharacters(in: .whitespaces)) {
-                                        appState.jumpToPage(target)
-                                    }
-                                    showPageJumpPopover = false
+                                    submitPageJump()
                                 }
                             Button("跳转") {
-                                if let target = Int(pageJumpInput.trimmingCharacters(in: .whitespaces)) {
-                                    appState.jumpToPage(target)
-                                }
-                                showPageJumpPopover = false
+                                submitPageJump()
                             }
                             .buttonStyle(.borderedProminent)
                             .controlSize(.small)
+                            .disabled(resolvedPageJumpTarget == nil)
                         }
                         .padding(12)
                     }
@@ -469,5 +464,23 @@ struct DocumentReaderView: View {
         }
         .padding(20)
         .frame(width: 470)
+    }
+
+    /// 页码输入的统一校验：1...pageCount 之外或非数字返回 nil；超出上限时与 PDF 一致地钳制到末页。
+    static func resolvedPageJumpTarget(input: String, pageCount: Int) -> Int? {
+        guard pageCount > 0,
+              let raw = Int(input.trimmingCharacters(in: .whitespacesAndNewlines)),
+              raw >= 1 else { return nil }
+        return min(raw, pageCount)
+    }
+
+    private var resolvedPageJumpTarget: Int? {
+        Self.resolvedPageJumpTarget(input: pageJumpInput, pageCount: appState.activePageCount)
+    }
+
+    private func submitPageJump() {
+        guard let target = resolvedPageJumpTarget else { return }
+        appState.jumpToPage(target)
+        showPageJumpPopover = false
     }
 }

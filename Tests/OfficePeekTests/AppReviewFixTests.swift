@@ -152,6 +152,17 @@ struct AppReviewFixTests {
         #expect(appState.previewController !== firstController)
         #expect(appState.pageThumbnailCache.pageImages.isEmpty)
     }
+
+    @Test("页码跳转输入会拒绝非正数与非数字，并把超出上限的值钳制到末页")
+    func pageJumpInputValidation() {
+        #expect(DocumentReaderView.resolvedPageJumpTarget(input: "2", pageCount: 5) == 2)
+        #expect(DocumentReaderView.resolvedPageJumpTarget(input: " 3 ", pageCount: 5) == 3)
+        #expect(DocumentReaderView.resolvedPageJumpTarget(input: "99", pageCount: 5) == 5)
+        #expect(DocumentReaderView.resolvedPageJumpTarget(input: "0", pageCount: 5) == nil)
+        #expect(DocumentReaderView.resolvedPageJumpTarget(input: "-1", pageCount: 5) == nil)
+        #expect(DocumentReaderView.resolvedPageJumpTarget(input: "abc", pageCount: 5) == nil)
+        #expect(DocumentReaderView.resolvedPageJumpTarget(input: "2", pageCount: 0) == nil)
+    }
 }
 
 private struct OfficePeekTestFailure: Error, LocalizedError {
