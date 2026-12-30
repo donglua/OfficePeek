@@ -197,6 +197,7 @@ public final class RecentFilesStore: ObservableObject {
     private let renderGate = ThumbnailRenderGate(limit: 3)
     private var thumbnailTasks: [String: (token: UUID, task: Task<Void, Never>)] = [:]
     private var cacheURLByRecordID: [String: URL] = [:]
+    private var cacheMaintenanceTask: Task<Void, Never>?
 
     public init(
         storageURL: URL? = nil,
@@ -220,7 +221,11 @@ public final class RecentFilesStore: ObservableObject {
         }
         self.maxRecords = maxRecords
         loadFromDisk()
-        rebuildThumbnailCacheIndexAndSweep()
+        // 冷启动只做本地 JSON 解码；文件 stat、目录扫描与孤儿清理放到后台异步执行，
+        // 避免最近记录多或位于网络卷时拖慢应用启动。
+        cacheMaintenanceTask = Task { [weak self] in
+            await self?.performThumbnailCacheMaintenance()
+        }
     }
 
     private func recomputeCounts() {
@@ -553,29 +558,51 @@ public final class RecentFilesStore: ObservableObject {
         thumbnails.removeValue(forKey: id)
     }
 
+    /// 测试用：等待启动时的异步缓存维护完成。
+    func waitForThumbnailCacheMaintenance() async {
+        await cacheMaintenanceTask?.value
+    }
+
     /// 按当前文件状态重建缓存 URL 索引，并删除没有任何记录引用的 PNG / 临时文件。
-    private func rebuildThumbnailCacheIndexAndSweep() {
+    private func performThumbnailCacheMaintenance() async {
+        let snapshot = records
+        let outcome = await Self.scanThumbnailCache(records: snapshot, cacheDirectory: thumbnailCacheDirectory)
+        // 扫描期间记录集合若发生变化，本轮结果可能包含已失效的索引并误删新缓存；直接放弃本轮。
+        guard snapshot.map(\.id) == records.map(\.id) else { return }
+        cacheURLByRecordID = outcome.index
+        for file in outcome.orphans {
+            try? FileManager.default.removeItem(at: file)
+        }
+    }
+
+    private nonisolated static func scanThumbnailCache(
+        records: [RecentFileRecord],
+        cacheDirectory: URL
+    ) async -> (index: [String: URL], orphans: [URL]) {
+        var index: [String: URL] = [:]
         var validURLs: Set<URL> = []
         for record in records {
             guard let cacheURL = Self.cacheURL(
                 forPath: record.path,
-                in: thumbnailCacheDirectory
+                in: cacheDirectory
             ) else { continue }
-            cacheURLByRecordID[record.id] = cacheURL
+            index[record.id] = cacheURL
             validURLs.insert(cacheURL.standardizedFileURL)
         }
+        var orphans: [URL] = []
         guard let files = try? FileManager.default.contentsOfDirectory(
-            at: thumbnailCacheDirectory,
+            at: cacheDirectory,
             includingPropertiesForKeys: nil
-        ) else { return }
+        ) else { return (index, []) }
         for file in files {
             let name = file.lastPathComponent
             let isCacheArtifact = name.hasSuffix(".png") || name.contains(".tmp-")
             guard isCacheArtifact else { continue }
             if !validURLs.contains(file.standardizedFileURL) {
-                try? FileManager.default.removeItem(at: file)
+                orphans.append(file)
             }
         }
+        return (index, orphans)
     }
 
     private nonisolated static func cacheURL(forPath path: String, in directory: URL) -> URL? {

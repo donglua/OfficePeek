@@ -77,6 +77,7 @@ struct KitReviewFixTests {
         )
 
         let secondStore = RecentFilesStore(storageURL: storageURL, thumbnailCacheDirectory: cacheDir)
+        await secondStore.waitForThumbnailCacheMaintenance()
         #expect(cacheFiles(in: cacheDir).isEmpty)
 
         await secondStore.loadThumbnailIfNeeded(for: record)
