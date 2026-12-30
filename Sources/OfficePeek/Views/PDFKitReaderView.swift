@@ -45,6 +45,7 @@ public final class PDFReaderController: ObservableObject {
 
     deinit {
         searchDebounceTask?.cancel()
+        activeFindDocument?.cancelFindString()
         for observer in activeFindObservers {
             NotificationCenter.default.removeObserver(observer)
         }
@@ -91,10 +92,11 @@ public final class PDFReaderController: ObservableObject {
         let loaded = await Task.detached(priority: .userInitiated) {
             PDFDocument(url: stdURL)
         }.value
-        guard !Task.isCancelled, generation == loadGeneration, fileURL == stdURL else {
+        guard generation == loadGeneration, fileURL == stdURL else {
             return
         }
         isLoading = false
+        guard !Task.isCancelled else { return }
 
         guard let doc = loaded else {
             loadErrorMessage = "无法读取 PDF 文件，文件可能已损坏或格式不受支持。"
@@ -140,30 +142,34 @@ public final class PDFReaderController: ObservableObject {
 
     @discardableResult
     public func unlock(password: String) async -> Bool {
-        guard let doc = document else { return false }
+        guard let currentDocument = document, isLocked, let url = fileURL else { return false }
         let generation = loadGeneration
-        let unlocked = await Task.detached(priority: .userInitiated) {
-            doc.unlock(withPassword: password)
+        // PDFDocument 已由主 actor / PDFView 持有，不在后台直接解锁同一个实例；
+        // 后台重新打开并解锁一份独立文档，成功后再交回主 actor 替换。
+        let unlockedDocument: PDFDocument? = await Task.detached(priority: .userInitiated) {
+            guard let candidate = PDFDocument(url: url), candidate.isLocked else { return nil }
+            return candidate.unlock(withPassword: password) ? candidate : nil
         }.value
-        guard generation == loadGeneration, document === doc else { return false }
-        if unlocked {
-            isLocked = false
-            unlockErrorMessage = nil
-            pageCount = max(0, doc.pageCount)
-            currentPage = 1
-            if let pdfView {
-                pdfView.document = doc
-                pdfView.autoScales = true
-                if let firstPage = doc.page(at: 0) {
-                    pdfView.go(to: firstPage)
-                }
-                syncZoomFromView()
-                syncPageFromView()
-            }
-        } else {
+        guard generation == loadGeneration, document === currentDocument else { return false }
+        guard let doc = unlockedDocument else {
             unlockErrorMessage = "密码不正确，请重新输入。"
+            return false
         }
-        return unlocked
+        document = doc
+        isLocked = false
+        unlockErrorMessage = nil
+        pageCount = max(0, doc.pageCount)
+        currentPage = 1
+        if let pdfView {
+            pdfView.document = doc
+            pdfView.autoScales = true
+            if let firstPage = doc.page(at: 0) {
+                pdfView.go(to: firstPage)
+            }
+            syncZoomFromView()
+            syncPageFromView()
+        }
+        return true
     }
 
     // MARK: - Navigation & Zoom

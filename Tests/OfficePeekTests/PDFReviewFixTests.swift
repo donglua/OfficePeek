@@ -246,6 +246,22 @@ struct PDFReviewFixTests {
         #expect(controller.pageCount == 1)
         #expect(controller.unlockErrorMessage == nil)
     }
+
+    @Test("外部取消正在进行的 load 会结束 loading 状态且不发布文档")
+    func cancelledLoadClearsLoadingState() async throws {
+        let dir = try makeTempDir()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let url = dir.appendingPathComponent("cancelled.pdf")
+        try writeSearchPDF(to: url, pages: ["alpha"])
+
+        let controller = PDFReaderController()
+        let task = Task { await controller.load(url: url) }
+        task.cancel()
+        await task.value
+
+        #expect(controller.isLoading == false)
+        #expect(controller.document == nil)
+    }
 }
 
 private struct OfficePeekTestError: Error, CustomStringConvertible {
