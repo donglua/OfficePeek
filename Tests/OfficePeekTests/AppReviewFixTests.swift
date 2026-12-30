@@ -163,6 +163,23 @@ struct AppReviewFixTests {
         #expect(DocumentReaderView.resolvedPageJumpTarget(input: "abc", pageCount: 5) == nil)
         #expect(DocumentReaderView.resolvedPageJumpTarget(input: "2", pageCount: 0) == nil)
     }
+
+    @Test("toggleSearch 在打开与关闭当前查找栏之间切换")
+    func toggleSearchTogglesSearchBar() async throws {
+        let dir = try makeTempDir()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let url = dir.appendingPathComponent("document.docx")
+        try TestFixtures.writeMinimalFloatingDOCX(to: url)
+        let store = RecentFilesStore(storageURL: dir.appendingPathComponent("recent.json"))
+        let appState = AppState(recentStore: store)
+        appState.openDocument(at: url)
+
+        #expect(!appState.isActiveSearchPresented)
+        appState.toggleSearch()
+        #expect(appState.isActiveSearchPresented)
+        appState.toggleSearch()
+        #expect(!appState.isActiveSearchPresented)
+    }
 }
 
 private struct OfficePeekTestFailure: Error, LocalizedError {

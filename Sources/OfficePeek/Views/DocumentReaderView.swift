@@ -295,7 +295,6 @@ struct DocumentReaderView: View {
                     } label: {
                         Label("缩小", systemImage: "minus")
                     }
-                    .keyboardShortcut("-", modifiers: [.command])
                     .disabled(!appState.canZoomActiveDocument)
                     .help(appState.canZoomActiveDocument ? "缩小 (⌘-)" : "系统预览模式不支持工具栏缩放")
 
@@ -307,7 +306,6 @@ struct DocumentReaderView: View {
                             .monospacedDigit()
                             .frame(minWidth: 46)
                     }
-                    .keyboardShortcut("0", modifiers: [.command])
                     .disabled(!appState.canZoomActiveDocument)
                     .help(appState.canZoomActiveDocument ? "恢复 100% (⌘0)" : "系统预览模式不支持工具栏缩放")
 
@@ -316,7 +314,6 @@ struct DocumentReaderView: View {
                     } label: {
                         Label("放大", systemImage: "plus")
                     }
-                    .keyboardShortcut("=", modifiers: [.command])
                     .disabled(!appState.canZoomActiveDocument)
                     .help(appState.canZoomActiveDocument ? "放大 (⌘=)" : "系统预览模式不支持工具栏缩放")
                 }
@@ -341,7 +338,6 @@ struct DocumentReaderView: View {
                     Label("查找", systemImage: "magnifyingglass")
                 }
                 .foregroundColor(appState.isActiveSearchPresented ? .accentColor : .primary)
-                .keyboardShortcut("f", modifiers: [.command])
                 .disabled(!appState.canSearchActiveDocument)
                 .help(appState.canSearchActiveDocument ? "全文检索 (⌘F)" : (activeMode == .quickLook ? "系统预览模式不支持结构化全文检索" : "当前状态不可检索"))
 
@@ -365,7 +361,6 @@ struct DocumentReaderView: View {
                     Button("导出为矢量 PDF…") {
                         appState.exportPDF(for: fileURL)
                     }
-                    .keyboardShortcut("e", modifiers: [.command])
                     .disabled(!appState.canExportOfficeDocument)
 
                     Button("导出当前页为高清 PNG…") {

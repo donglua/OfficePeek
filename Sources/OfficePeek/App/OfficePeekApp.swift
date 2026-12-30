@@ -84,7 +84,7 @@ struct OfficePeekApp: App {
 
             CommandMenu("查找与导航") {
                 Button("在文档中查找…") {
-                    appState.presentSearch()
+                    appState.toggleSearch()
                 }
                 .keyboardShortcut("f", modifiers: [.command])
                 .disabled(!appState.canSearchActiveDocument)

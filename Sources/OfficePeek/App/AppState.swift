@@ -250,6 +250,15 @@ public final class AppState: ObservableObject {
         refreshPresentationAvailability()
     }
 
+    /// 菜单里的 ⌘F：已打开查找栏时关闭，否则打开（与工具栏按钮的 toggle 语义一致）。
+    public func toggleSearch() {
+        if isActiveSearchPresented {
+            dismissSearch()
+        } else {
+            presentSearch()
+        }
+    }
+
     /// 打开全文检索栏（JZOfficeKit 按需预热索引；PDFKit 打开内嵌搜索栏；QuickLook 忽略）
     public func presentSearch() {
         guard canSearchActiveDocument else { return }

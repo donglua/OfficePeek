@@ -84,7 +84,6 @@ struct WelcomeView: View {
             }
             .buttonStyle(.borderedProminent)
             .controlSize(.regular)
-            .keyboardShortcut("o", modifiers: [.command])
         }
         .padding(.horizontal, 24)
         .padding(.vertical, 12)
