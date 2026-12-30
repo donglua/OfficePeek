@@ -74,6 +74,14 @@ struct DocumentReaderView: View {
                                 .allowsHitTesting(false)
                                 .transition(.opacity)
                             }
+
+                            if controller.isSearchPresented && !controller.searchResults.isEmpty {
+                                OfficeSearchResultsView(controller: controller)
+                                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
+                                    .padding(.top, 58)
+                                    .padding(.trailing, 18)
+                                    .transition(.opacity.combined(with: .move(edge: .top)))
+                            }
                         }
 
                         OfficeSheetTabs(controller: controller)
