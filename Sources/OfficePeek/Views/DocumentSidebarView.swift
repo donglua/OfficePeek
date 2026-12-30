@@ -24,6 +24,7 @@ struct DocumentSidebarView: View {
     private typealias ViewState = SwiftUI.State
     @ViewState private var docxTab: DocxSidebarTab = .outline
     @ViewState private var selectedOutlineBlock: Int? = nil
+    @ViewState private var fileSizeText: String?
 
     private var activeMode: DocumentViewerMode {
         activeRoute?.mode ?? .jzOffice
@@ -65,6 +66,9 @@ struct DocumentSidebarView: View {
         }
         .frame(width: 228)
         .background(.regularMaterial)
+        .task(id: fileURL) {
+            fileSizeText = Self.fileSizeText(for: fileURL)
+        }
     }
 
     private var sidebarHeader: some View {
@@ -262,7 +266,7 @@ struct DocumentSidebarView: View {
     }
 
     private func docxInfoScroll(meta: OfficeMetadata) -> some View {
-        let formattedSize = formattedFileSizeString()
+        let formattedSize = fileSizeText
         return ScrollView(.vertical, showsIndicators: true) {
             VStack(alignment: .leading, spacing: 16) {
                 VStack(alignment: .leading, spacing: 8) {
@@ -373,7 +377,7 @@ struct DocumentSidebarView: View {
     }
 
     private var pdfInfoScroll: some View {
-        let formattedSize = formattedFileSizeString()
+        let formattedSize = fileSizeText
         return ScrollView(.vertical, showsIndicators: true) {
             VStack(alignment: .leading, spacing: 14) {
                 VStack(spacing: 8) {
@@ -420,7 +424,7 @@ struct DocumentSidebarView: View {
     }
 
     private var quickLookInfoScroll: some View {
-        let formattedSize = formattedFileSizeString()
+        let formattedSize = fileSizeText
         return ScrollView(.vertical, showsIndicators: true) {
             VStack(alignment: .leading, spacing: 14) {
                 VStack(spacing: 8) {
@@ -471,8 +475,8 @@ struct DocumentSidebarView: View {
         }
     }
 
-    private func formattedFileSizeString() -> String? {
-        guard let attrs = try? FileManager.default.attributesOfItem(atPath: fileURL.path),
+    private static func fileSizeText(for url: URL) -> String? {
+        guard let attrs = try? FileManager.default.attributesOfItem(atPath: url.path),
               let size = (attrs[.size] as? NSNumber)?.int64Value else {
             return nil
         }
