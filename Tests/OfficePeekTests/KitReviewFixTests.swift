@@ -20,6 +20,18 @@ struct KitReviewFixTests {
         (try? FileManager.default.contentsOfDirectory(at: dir, includingPropertiesForKeys: nil)) ?? []
     }
 
+    private func waitUntil(
+        timeout: Duration = .seconds(3),
+        _ condition: @escaping @MainActor () -> Bool
+    ) async -> Bool {
+        let deadline = ContinuousClock.now + timeout
+        while ContinuousClock.now < deadline {
+            if condition() { return true }
+            try? await Task.sleep(for: .milliseconds(10))
+        }
+        return condition()
+    }
+
     @Test("淘汰与删除记录时回收内存缩略图与磁盘 PNG")
     func evictedAndRemovedRecordsReleaseThumbnailCache() async throws {
         let dir = try makeTempDir()
@@ -202,6 +214,38 @@ struct KitReviewFixTests {
         #expect(store.thumbnails.count <= limit)
         #expect(store.thumbnails.count == limit)
         #expect(Set(store.thumbnails.keys).isSubset(of: Set(store.records.map(\.id))))
+    }
+
+    @Test("删除记录会取消进行中的缩略图刷新，不再写回孤立的缓存 PNG")
+    func removeCancelsInFlightThumbnailRefresh() async throws {
+        let dir = try makeTempDir()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let cacheDir = dir.appendingPathComponent("cache", isDirectory: true)
+        let store = RecentFilesStore(
+            storageURL: dir.appendingPathComponent("recent.json"),
+            thumbnailCacheDirectory: cacheDir
+        )
+        let url = dir.appendingPathComponent("charts.pptx")
+        try TestFixtures.writeChartsAndDashedGeometryPPTX(to: url)
+        let record = try #require(await store.recordOpened(url: url))
+        #expect(cacheFiles(in: cacheDir).count == 1)
+
+        let refresh = Task { await store.loadThumbnailIfNeeded(for: record, forceRefresh: true) }
+        var observedPending = false
+        for _ in 0..<50 where !observedPending {
+            if store.pendingThumbnailTaskCount > 0 {
+                observedPending = true
+                break
+            }
+            try? await Task.sleep(for: .milliseconds(2))
+        }
+        #expect(observedPending)
+        store.remove(id: record.id)
+        await refresh.value
+
+        #expect(store.thumbnails[record.id] == nil)
+        #expect(store.pendingThumbnailTaskCount == 0)
+        #expect(cacheFiles(in: cacheDir).isEmpty)
     }
 
     @Test("取消离屏页任务会移除待处理任务且不写入该页缩略图")

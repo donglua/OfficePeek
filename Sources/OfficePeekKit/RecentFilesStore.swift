@@ -403,6 +403,14 @@ public final class RecentFilesStore: ObservableObject {
             )
             guard !Task.isCancelled, let self, let loaded else { return }
 
+            // 缓存写入放在 MainActor 任务里、取消守卫之后无挂起地完成：
+            // 这样 remove(id:) 取消任务后不会再有刚刚渲染完的 PNG 被写回。
+            if loaded.needsWrite {
+                if let previous = loaded.previousCacheURL, previous != loaded.cacheURL {
+                    try? FileManager.default.removeItem(at: previous)
+                }
+                Self.writeCachedCGImage(loaded.cgImage, to: loaded.cacheURL)
+            }
             self.cacheURLByRecordID[recordID] = loaded.cacheURL
             self.thumbnails[recordID] = NSImage(
                 cgImage: loaded.cgImage,
@@ -418,6 +426,8 @@ public final class RecentFilesStore: ObservableObject {
     private struct LoadedThumbnail: Sendable {
         let cgImage: CGImage
         let cacheURL: URL
+        let previousCacheURL: URL?
+        let needsWrite: Bool
     }
 
     private nonisolated static func loadOrRenderThumbnail(
@@ -444,7 +454,12 @@ public final class RecentFilesStore: ObservableObject {
         )
 
         if !forceRefresh, let cached = readCachedCGImage(at: cacheURL) {
-            return LoadedThumbnail(cgImage: cached, cacheURL: cacheURL)
+            return LoadedThumbnail(
+                cgImage: cached,
+                cacheURL: cacheURL,
+                previousCacheURL: nil,
+                needsWrite: false
+            )
         }
 
         let rendered: CGImage? = try? await renderGate.withPermit {
@@ -458,11 +473,12 @@ public final class RecentFilesStore: ObservableObject {
             return nil
         }
 
-        if let previousCacheURL, previousCacheURL != cacheURL {
-            try? FileManager.default.removeItem(at: previousCacheURL)
-        }
-        writeCachedCGImage(cgImage, to: cacheURL)
-        return LoadedThumbnail(cgImage: cgImage, cacheURL: cacheURL)
+        return LoadedThumbnail(
+            cgImage: cgImage,
+            cacheURL: cacheURL,
+            previousCacheURL: previousCacheURL,
+            needsWrite: true
+        )
     }
 
     private nonisolated static func thumbnailCacheFileURL(
@@ -578,6 +594,9 @@ public final class RecentFilesStore: ObservableObject {
 
     /// 内存里的 NSImage 也设独立上限（最近记录上限的两倍），超出时优先淘汰较旧记录；
     /// 记录被删除/淘汰后残留的 thumbnails 条目同样在此清掉。
+    /// 测试用：当前登记在案的缩略图任务数量。
+    var pendingThumbnailTaskCount: Int { thumbnailTasks.count }
+
     private func trimInMemoryThumbnails() {
         let allowedIDs = Set(records.map(\.id))
         for id in thumbnails.keys where !allowedIDs.contains(id) {
