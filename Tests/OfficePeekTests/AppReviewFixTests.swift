@@ -102,6 +102,29 @@ struct AppReviewFixTests {
         old = nil
         #expect(weakOld == nil)
     }
+
+    @Test("切换文档会替换 previewController，旧文档的搜索与加载状态不会带入新文档")
+    func openDocumentReplacesPreviewController() async throws {
+        let dir = try makeTempDir()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let firstURL = dir.appendingPathComponent("first.docx")
+        let secondURL = dir.appendingPathComponent("second.docx")
+        try TestFixtures.writeMinimalFloatingDOCX(to: firstURL)
+        try TestFixtures.writeMinimalFloatingDOCX(to: secondURL)
+
+        let store = RecentFilesStore(storageURL: dir.appendingPathComponent("recent.json"))
+        let appState = AppState(recentStore: store)
+        appState.openDocument(at: firstURL)
+        let firstController = appState.previewController
+        firstController.presentSearch()
+        #expect(firstController.isSearchPresented)
+
+        appState.openDocument(at: secondURL)
+
+        #expect(appState.previewController !== firstController)
+        #expect(appState.previewController.isSearchPresented == false)
+        #expect(appState.previewController.metadata == nil)
+    }
 }
 
 private struct OfficePeekTestFailure: Error, LocalizedError {

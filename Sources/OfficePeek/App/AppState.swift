@@ -153,6 +153,9 @@ public final class AppState: ObservableObject {
         previewController.clearSelection()
         pdfController.reset()
         showWarningsSheet = false
+        // 每次打开都用全新的 controller：正在进行的旧文档加载只会写入被丢弃的旧 controller，
+        // 不会覆盖新文档的 metadata / document / 搜索状态（依赖侧 loadDocument 无取消守卫时的兜底）。
+        replacePreviewController()
 
         activeRoute = route
         activeFileURL = stdURL
@@ -223,6 +226,7 @@ public final class AppState: ObservableObject {
         pageThumbnailCache.clear()
         previewController.dismissSearch()
         previewController.clearSelection()
+        replacePreviewController()
         activeRoute = DocumentRouter.fallbackRoute(for: stdURL, errorMessage: message)
         refreshPresentationAvailability()
         recentStore.recordOpenedNonOffice(url: stdURL, viewerMode: .quickLook, pageCount: 0)
