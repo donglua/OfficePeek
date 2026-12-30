@@ -57,6 +57,7 @@ final class PresentationViewModel: ObservableObject {
     func handle(_ command: PresentationCommand) {
         guard !isFinished else { return }
         let previousSlide = session.currentSlide
+        let wasBlank = session.blankMode != .none
         if session.apply(command) == .exit {
             requestExit()
             return
@@ -70,14 +71,16 @@ final class PresentationViewModel: ObservableObject {
         }
         if session.blankMode != .none {
             hideHUD()
-        } else if slideChanged || command == .toggleLaser {
+        } else if slideChanged || command == .toggleLaser || wasBlank {
+            // 用 B/W 或导航键从黑/白屏恢复后，HUD 之前已被 hideHUD 取消计时器；
+            // 这里显式重新显示，否则要等鼠标移动才会出现。
             revealHUD()
         }
     }
 
     func pointerMoved(to point: CGPoint?) {
         guard !isFinished else { return }
-        laserPoint = session.isLaserEnabled ? point : nil
+        laserPoint = (session.isLaserEnabled && session.blankMode == .none) ? point : nil
         if point != nil, session.blankMode == .none {
             revealHUD()
         }

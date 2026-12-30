@@ -127,6 +127,26 @@ struct PresentationViewModelTests {
         #expect(vm.isHUDVisible)
         vm.finish()
     }
+
+    @Test("用 B/W 或导航键取消黑屏后会重新显示 HUD")
+    @MainActor
+    func unblankRevealsHUD() {
+        let cursor = FakePresentationCursor()
+        let vm = makeViewModel(cursor: cursor)
+        vm.start()
+        #expect(vm.isHUDVisible)
+
+        vm.handle(.toggleBlack)
+        #expect(!vm.isHUDVisible)
+        vm.handle(.toggleBlack)
+        #expect(vm.isHUDVisible)
+
+        vm.handle(.toggleBlack)
+        #expect(!vm.isHUDVisible)
+        vm.handle(.next)
+        #expect(vm.isHUDVisible)
+        vm.finish()
+    }
 }
 
 @MainActor
