@@ -46,7 +46,10 @@ struct DocumentReaderView: View {
                         ZStack(alignment: .bottomLeading) {
                             OfficePreviewView(
                                 fileURL: fileURL,
-                                controller: controller
+                                controller: controller,
+                                onError: { error in
+                                    appState.handleOfficeLoadFailure(error, for: fileURL)
+                                }
                             )
                             .frame(maxWidth: .infinity, maxHeight: .infinity)
 

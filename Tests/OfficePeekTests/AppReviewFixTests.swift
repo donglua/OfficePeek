@@ -1,0 +1,84 @@
+import Foundation
+import Testing
+@testable import OfficePeek
+@testable import OfficePeekKit
+
+/// AppState 层审查修复相关测试：完整解析失败时的 QuickLook 降级。
+@Suite("AppState 加载失败与降级")
+@MainActor
+struct AppReviewFixTests {
+
+    private func makeTempDir() throws -> URL {
+        let dir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("officepeek-app-review-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        return dir
+    }
+
+    private func waitUntil(
+        timeout: Duration = .seconds(3),
+        _ condition: @escaping @MainActor () -> Bool
+    ) async -> Bool {
+        let deadline = ContinuousClock.now + timeout
+        while ContinuousClock.now < deadline {
+            if condition() { return true }
+            try? await Task.sleep(for: .milliseconds(10))
+        }
+        return condition()
+    }
+
+    @Test("完整解析失败会切换到 QuickLook 并记录 parseFailed 原因")
+    func fullParseFailureFallsBackToQuickLook() async throws {
+        let dir = try makeTempDir()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let url = dir.appendingPathComponent("document.docx")
+        try TestFixtures.writeMinimalFloatingDOCX(to: url)
+
+        let store = RecentFilesStore(storageURL: dir.appendingPathComponent("recent.json"))
+        let appState = AppState(recentStore: store)
+        appState.openDocument(at: url)
+        // 等 metadata 登记完成，模拟“metadata 成功、完整解析失败”的时序。
+        _ = await waitUntil { !store.records.isEmpty }
+        #expect(appState.activeRoute?.mode == .jzOffice)
+
+        appState.handleOfficeLoadFailure(OfficePeekTestFailure("corrupt body"), for: url)
+
+        #expect(appState.activeFileURL == url.standardizedFileURL)
+        #expect(appState.activeRoute?.mode == .quickLook)
+        guard case .parseFailed(let message) = appState.activeRoute?.fallbackReason else {
+            Issue.record("fallbackReason 应为 parseFailed")
+            return
+        }
+        #expect(message.contains("corrupt body"))
+        #expect(appState.canSearchActiveDocument == false)
+        #expect(appState.activePageCount == 0)
+        #expect(store.records.first?.effectiveViewerMode == .quickLook)
+        #expect(appState.toastMessage?.contains("corrupt body") == true)
+    }
+
+    @Test("切换文档后迟到的失败回调不会影响当前文档")
+    func staleFailureCallbackIsIgnored() async throws {
+        let dir = try makeTempDir()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let firstURL = dir.appendingPathComponent("first.docx")
+        let secondURL = dir.appendingPathComponent("second.docx")
+        try TestFixtures.writeMinimalFloatingDOCX(to: firstURL)
+        try TestFixtures.writeMinimalFloatingDOCX(to: secondURL)
+
+        let store = RecentFilesStore(storageURL: dir.appendingPathComponent("recent.json"))
+        let appState = AppState(recentStore: store)
+        appState.openDocument(at: firstURL)
+        appState.openDocument(at: secondURL)
+
+        appState.handleOfficeLoadFailure(OfficePeekTestFailure("late"), for: firstURL)
+
+        #expect(appState.activeFileURL == secondURL.standardizedFileURL)
+        #expect(appState.activeRoute?.mode == .jzOffice)
+    }
+}
+
+private struct OfficePeekTestFailure: Error, LocalizedError {
+    let message: String
+    init(_ message: String) { self.message = message }
+    var errorDescription: String? { message }
+}

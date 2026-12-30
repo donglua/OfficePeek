@@ -192,10 +192,24 @@ public final class AppState: ObservableObject {
         }
     }
 
+    /// OfficePreviewView 完整解析失败时调用：与 metadata 读取失败一样切换到 QuickLook 降级。
+    public func handleOfficeLoadFailure(_ error: Error, for url: URL) {
+        let stdURL = url.standardizedFileURL
+        guard activeFileURL?.standardizedFileURL == stdURL,
+              activeRoute?.mode == .jzOffice else { return }
+        fallbackToQuickLook(
+            for: stdURL,
+            message: "无法解析该 Office 文档，已降级为系统预览。\(error.localizedDescription)"
+        )
+    }
+
     /// JZOfficeKit 解析失败时切换为 QuickLook 系统预览降级模式
     public func fallbackToQuickLook(for url: URL, message: String) {
         let stdURL = url.standardizedFileURL
+        guard activeFileURL?.standardizedFileURL == stdURL,
+              activeRoute?.mode == .jzOffice else { return }
         cancelSearchPrewarm()
+        pageThumbnailCache.clear()
         previewController.dismissSearch()
         previewController.clearSelection()
         activeRoute = DocumentRouter.fallbackRoute(for: stdURL, errorMessage: message)
