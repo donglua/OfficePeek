@@ -95,7 +95,12 @@ public final class PresentationSlideRenderer: ObservableObject {
                 self.loadError = "演示文稿不包含任何幻灯片"
                 return
             }
-            guard slide <= document.pages.count else { return }
+            guard slide <= document.pages.count else {
+                // 元数据页数可能大于完整解析的 pages.count；越界页必须进入失败态，
+                // 否则 PresentationView 的所有条件都不满足，会永久停在 ProgressView。
+                self.failedSlides.insert(slide)
+                return
+            }
             do {
                 let image = try await Self.renderPage(
                     document: document,

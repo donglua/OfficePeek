@@ -352,6 +352,31 @@ struct PresentationSlideRendererTests {
         #expect(renderer.images.isEmpty)
     }
 
+    @Test("超过实际页数的 slide 会进入失败态而不是永久转圈")
+    @MainActor
+    func outOfRangeSlideIsMarkedFailed() async throws {
+        let dir = try makeTempDir()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let url = dir.appendingPathComponent("two.pptx")
+        try TestFixtures.writeMinimalPPTX(to: url, slides: [
+            (backgroundHex: "FF0000", title: "1"),
+            (backgroundHex: "00FF00", title: "2")
+        ])
+
+        let renderer = PresentationSlideRenderer(
+            fileURL: url,
+            targetPixelSize: CGSize(width: 160, height: 90),
+            retainRadius: 1
+        )
+        renderer.show(slide: 3)
+        await renderer.waitUntilIdle()
+
+        #expect(renderer.failedSlides.contains(3))
+        #expect(renderer.failedSlides.contains(4))
+        #expect(renderer.images[3] == nil)
+        #expect(renderer.images[2] != nil)
+    }
+
     @Test("空 PPTX（0 张幻灯片）时给出 loadError 而不是永久加载")
     @MainActor
     func reportsLoadErrorForEmptyPresentation() async throws {
