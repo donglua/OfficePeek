@@ -20,11 +20,33 @@ public final class PDFReaderController: ObservableObject {
     @Published public private(set) var searchResults: [PDFSelection] = []
     @Published public private(set) var currentSearchIndex: Int = 0
     @Published public private(set) var hasCompletedSearch: Bool = false
+    @Published public private(set) var isSearching: Bool = false
+    @Published public private(set) var isSearchTruncated: Bool = false
 
     private weak var pdfView: PDFView?
     private var isUpdatingScaleInternally = false
+    private let searchDebounce: Duration
+    private let maxSearchResults: Int
+    private var searchDebounceTask: Task<Void, Never>?
+    private var searchGeneration: UInt = 0
+    private var activeFindDocument: PDFDocument?
+    private var activeFindMatches: [PDFSelection] = []
+    private var activeFindObservers: [NSObjectProtocol] = []
 
-    public init() {}
+    public init(
+        searchDebounce: Duration = .milliseconds(220),
+        maxSearchResults: Int = 2000
+    ) {
+        self.searchDebounce = searchDebounce
+        self.maxSearchResults = max(1, maxSearchResults)
+    }
+
+    deinit {
+        searchDebounceTask?.cancel()
+        for observer in activeFindObservers {
+            NotificationCenter.default.removeObserver(observer)
+        }
+    }
 
     // MARK: - Pure helpers (unit-testable)
 
@@ -188,8 +210,48 @@ public final class PDFReaderController: ObservableObject {
     }
 
     public func dismissSearch() {
+        searchGeneration &+= 1
+        searchDebounceTask?.cancel()
+        searchDebounceTask = nil
+        cancelActiveFind()
         isSearchPresented = false
         searchQuery = ""
+        clearSearchResults()
+    }
+
+    public func performSearch(_ query: String) {
+        searchQuery = query
+        searchGeneration &+= 1
+        let generation = searchGeneration
+        searchDebounceTask?.cancel()
+        searchDebounceTask = nil
+        cancelActiveFind()
+
+        let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty, let doc = document, !isLocked, loadErrorMessage == nil else {
+            clearSearchResults()
+            return
+        }
+
+        // 先清掉上一轮结果并进入搜索中状态；真正扫描在防抖结束后用 PDFKit 的异步查找，
+        // 避免每个按键都在主线程同步 findString（长 PDF 的单次扫描可达数百毫秒）。
+        clearSearchResults()
+        isSearching = true
+        searchDebounceTask = Task { [weak self] in
+            guard let self else { return }
+            do {
+                try await Task.sleep(for: self.searchDebounce)
+            } catch {
+                return
+            }
+            guard !Task.isCancelled else { return }
+            self.beginAsyncFind(on: doc, query: trimmed, generation: generation)
+        }
+    }
+
+    private func clearSearchResults() {
+        isSearching = false
+        isSearchTruncated = false
         searchResults = []
         currentSearchIndex = 0
         hasCompletedSearch = false
@@ -197,29 +259,81 @@ public final class PDFReaderController: ObservableObject {
         pdfView?.clearSelection()
     }
 
-    public func performSearch(_ query: String) {
-        searchQuery = query
-        let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty, let doc = document, !isLocked else {
-            searchResults = []
-            currentSearchIndex = 0
-            hasCompletedSearch = false
-            pdfView?.highlightedSelections = nil
-            pdfView?.clearSelection()
+    private func beginAsyncFind(on doc: PDFDocument, query: String, generation: UInt) {
+        guard generation == searchGeneration, !isLocked, doc === document else { return }
+        removeFindObservers()
+        activeFindDocument = doc
+        activeFindMatches = []
+        isSearchTruncated = false
+
+        let center = NotificationCenter.default
+        let matchObserver = center.addObserver(
+            forName: .PDFDocumentDidFindMatch,
+            object: doc,
+            queue: .main
+        ) { [weak self] notification in
+            MainActor.assumeIsolated {
+                self?.handleFindMatch(notification, generation: generation)
+            }
+        }
+        let endObserver = center.addObserver(
+            forName: .PDFDocumentDidEndFind,
+            object: doc,
+            queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated {
+                self?.finishAsyncFind(generation: generation)
+            }
+        }
+        activeFindObservers = [matchObserver, endObserver]
+        doc.beginFindString(query, withOptions: [.caseInsensitive])
+    }
+
+    private func handleFindMatch(_ notification: Notification, generation: UInt) {
+        guard generation == searchGeneration, isSearching else { return }
+        guard let selection = notification.userInfo?["PDFDocumentFoundSelection"] as? PDFSelection else {
             return
         }
+        guard activeFindMatches.count < maxSearchResults else { return }
+        activeFindMatches.append(selection)
+        if activeFindMatches.count >= maxSearchResults {
+            isSearchTruncated = true
+            activeFindDocument?.cancelFindString()
+            finishAsyncFind(generation: generation)
+        }
+    }
 
-        let matches = doc.findString(trimmed, withOptions: [.caseInsensitive])
+    private func finishAsyncFind(generation: UInt) {
+        guard generation == searchGeneration, isSearching else { return }
+        removeFindObservers()
+        activeFindDocument = nil
+        let matches = activeFindMatches
+        activeFindMatches = []
+        isSearching = false
         searchResults = matches
         currentSearchIndex = 0
         hasCompletedSearch = true
         pdfView?.highlightedSelections = matches.isEmpty ? nil : matches
-
         if let first = matches.first {
             focusSelection(first)
         } else {
             pdfView?.clearSelection()
         }
+    }
+
+    private func cancelActiveFind() {
+        activeFindDocument?.cancelFindString()
+        activeFindDocument = nil
+        activeFindMatches = []
+        removeFindObservers()
+    }
+
+    private func removeFindObservers() {
+        let center = NotificationCenter.default
+        for observer in activeFindObservers {
+            center.removeObserver(observer)
+        }
+        activeFindObservers = []
     }
 
     public func findNext() {
@@ -353,13 +467,23 @@ struct PDFSearchBarView: View {
                 controller.findNext()
             }
 
-            if controller.hasCompletedSearch {
+            if controller.isSearching {
+                HStack(spacing: 4) {
+                    ProgressView()
+                        .controlSize(.mini)
+                    Text("搜索中…")
+                        .font(ThemeTypography.bodySecondary)
+                        .foregroundColor(.secondary)
+                }
+            } else if controller.hasCompletedSearch {
                 if controller.searchResults.isEmpty {
                     Text("无匹配结果")
                         .font(ThemeTypography.bodySecondary)
                         .foregroundColor(.orange)
                 } else {
-                    Text("\(controller.currentSearchIndex + 1) / \(controller.searchResults.count)")
+                    Text(controller.isSearchTruncated
+                         ? "\(controller.currentSearchIndex + 1) / \(controller.searchResults.count)（仅前 \(controller.searchResults.count) 条）"
+                         : "\(controller.currentSearchIndex + 1) / \(controller.searchResults.count)")
                         .font(ThemeTypography.monospacedValue)
                         .monospacedDigit()
                         .foregroundColor(.secondary)
