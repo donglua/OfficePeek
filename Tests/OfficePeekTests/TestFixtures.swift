@@ -212,6 +212,82 @@ enum TestFixtures {
         try writeStoredZip(entries: entries, to: url)
     }
 
+    /// 两页 DOCX：第一页 / 第二页各引用一张独立图片，用于验证按页收集图片 part。
+    static func writeTwoPageImageDOCX(to url: URL) throws {
+        let pngBytes = Data([
+            0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d, 0x49, 0x48, 0x44, 0x52,
+            0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x01, 0x08, 0x02, 0x00, 0x00, 0x00, 0x90, 0x77, 0x53,
+            0xde, 0x00, 0x00, 0x00, 0x0c, 0x49, 0x44, 0x41, 0x54, 0x78, 0x9c, 0x63, 0xd0, 0x9a, 0xdb, 0x0f,
+            0x00, 0x02, 0x4b, 0x01, 0x57, 0x49, 0x20, 0x9e, 0x33, 0x00, 0x00, 0x00, 0x00, 0x49, 0x45, 0x4e,
+            0x44, 0xae, 0x42, 0x60, 0x82
+        ])
+        func imageParagraph(relID: String, docPrID: Int, name: String) -> String {
+            """
+            <w:p>
+              <w:r>
+                <w:drawing>
+                  <wp:inline distT="0" distB="0" distL="0" distR="0">
+                    <wp:extent cx="914400" cy="457200"/>
+                    <wp:docPr id="\(docPrID)" name="\(name)"/>
+                    <a:graphic>
+                      <a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture">
+                        <pic:pic>
+                          <pic:nvPicPr><pic:cNvPr id="0" name="\(name)"/><pic:cNvPicPr/></pic:nvPicPr>
+                          <pic:blipFill><a:blip r:embed="\(relID)"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill>
+                        </pic:pic>
+                      </a:graphicData>
+                    </a:graphic>
+                  </wp:inline>
+                </w:drawing>
+              </w:r>
+            </w:p>
+            """
+        }
+        let documentXML = """
+        <?xml version="1.0" encoding="UTF-8"?>
+        <w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"
+                    xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"
+                    xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing"
+                    xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"
+                    xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture">
+          <w:body>
+            \(imageParagraph(relID: "rImage1", docPrID: 1, name: "FirstPage.png"))
+            <w:p><w:r><w:br w:type="page"/></w:r></w:p>
+            \(imageParagraph(relID: "rImage2", docPrID: 2, name: "SecondPage.png"))
+            <w:sectPr><w:pgSz w="11906" h="16838"/><w:pgMar w:top="1440" w:right="1440" w:bottom="1440" w:left="1440"/></w:sectPr>
+          </w:body>
+        </w:document>
+        """
+        let entries: [(String, Data)] = [
+            ("[Content_Types].xml", Data("""
+            <?xml version="1.0" encoding="UTF-8"?>
+            <Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">
+              <Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>
+              <Default Extension="xml" ContentType="application/xml"/>
+              <Default Extension="png" ContentType="image/png"/>
+              <Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/>
+            </Types>
+            """.utf8)),
+            ("_rels/.rels", Data("""
+            <?xml version="1.0" encoding="UTF-8"?>
+            <Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
+              <Relationship Id="rOffice" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/>
+            </Relationships>
+            """.utf8)),
+            ("word/document.xml", Data(documentXML.utf8)),
+            ("word/_rels/document.xml.rels", Data("""
+            <?xml version="1.0" encoding="UTF-8"?>
+            <Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
+              <Relationship Id="rImage1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/first.png"/>
+              <Relationship Id="rImage2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/second.png"/>
+            </Relationships>
+            """.utf8)),
+            ("word/media/first.png", pngBytes),
+            ("word/media/second.png", pngBytes)
+        ]
+        try writeStoredZip(entries: entries, to: url)
+    }
+
     static func writeMinimalXLSX(to url: URL, sheets: [(name: String, headerText: String)]) throws {
         var sheetNodes = ""
         var workbookRels = """

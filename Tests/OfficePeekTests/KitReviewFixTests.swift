@@ -227,6 +227,50 @@ struct KitReviewFixTests {
         #expect(cache.pendingPageLoadCount == 0)
     }
 
+    @Test("DOCX 按页收集图片 part，不把第二页的图片算进第一页")
+    func docxImagePartsArePageScoped() throws {
+        let dir = try makeTempDir()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let url = dir.appendingPathComponent("two-page.docx")
+        try TestFixtures.writeTwoPageImageDOCX(to: url)
+
+        let document = try NativeCore.parseDocument(at: url.path)
+        let plan = CGElementDrawer.layoutDocxBlocks(in: document)
+        #expect(plan.pages.count == 2)
+
+        let firstPageParts = OfficePageRenderer.docxImageParts(plan: plan, page: plan.pages[0])
+        let secondPageParts = OfficePageRenderer.docxImageParts(plan: plan, page: plan.pages[1])
+        #expect(firstPageParts.contains("word/media/first.png"))
+        #expect(!firstPageParts.contains("word/media/second.png"))
+        #expect(secondPageParts.contains("word/media/second.png"))
+        #expect(!secondPageParts.contains("word/media/first.png"))
+    }
+
+    @Test("多图导出按共享总预算均摊，单张图不会突破总像素上限")
+    func sharedImagePixelBudgetIsStrict() {
+        #expect(
+            OfficePageRenderer.perImagePixelBudget(
+                partCount: 1,
+                totalPixelBudget: 32_000_000,
+                maxPixelPerImage: 2_000_000
+            ) == 2_000_000
+        )
+        #expect(
+            OfficePageRenderer.perImagePixelBudget(
+                partCount: 100,
+                totalPixelBudget: 32_000_000,
+                maxPixelPerImage: 2_000_000
+            ) == 320_000
+        )
+        let perImage = OfficePageRenderer.perImagePixelBudget(
+            partCount: 10_000,
+            totalPixelBudget: 32_000_000,
+            maxPixelPerImage: 2_000_000
+        )
+        #expect(perImage == 3_200)
+        #expect(perImage * 10_000 <= 32_000_000)
+    }
+
     @Test("PNG 导出拒绝非有限或超过像素上限的 maxSize")
     func exportRejectsInvalidMaxSizes() throws {
         let dir = try makeTempDir()

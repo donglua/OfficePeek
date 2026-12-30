@@ -168,7 +168,16 @@ public enum OfficePageRenderer {
     /// 单次导出中全部图片共享的像素预算；单图预算还要再按 part 数均摊，
     /// 避免一页几十张图时只看单图上限导致总量膨胀。
     private static let totalImagePixelBudget = 32_000_000
-    private static let minimumImagePixelBudget = 16_384
+
+    /// 将共享总预算均摊到每张唯一图片；下限为 1 px，保证 count * perImage <= total。
+    static func perImagePixelBudget(
+        partCount: Int,
+        totalPixelBudget: Int,
+        maxPixelPerImage: Int
+    ) -> Int {
+        let count = max(1, partCount)
+        return max(1, min(maxPixelPerImage, totalPixelBudget / count))
+    }
 
     private static func loadImages(
         parts: [String],
@@ -183,9 +192,10 @@ public enum OfficePageRenderer {
             uniqueParts.append(part)
         }
         guard !uniqueParts.isEmpty else { return [:] }
-        let perImageBudget = max(
-            minimumImagePixelBudget,
-            min(maxPixelPerImage, totalPixelBudget / uniqueParts.count)
+        let perImageBudget = Self.perImagePixelBudget(
+            partCount: uniqueParts.count,
+            totalPixelBudget: totalPixelBudget,
+            maxPixelPerImage: maxPixelPerImage
         )
         var result: [String: CGImage] = [:]
         for part in uniqueParts {
@@ -325,7 +335,7 @@ public enum OfficePageRenderer {
 
     /// 只收集当前 DOCX 目标页引用到的图片 part（含页眉页脚与表格分片），
     /// 而不是整篇文档的全部图片。
-    private static func docxImageParts(
+    static func docxImageParts(
         plan: CGElementDrawer.DocxLayoutPlan,
         page: CGElementDrawer.DocxPageFrame?
     ) -> [String] {
