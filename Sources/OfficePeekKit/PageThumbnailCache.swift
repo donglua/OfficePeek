@@ -96,6 +96,15 @@ public final class PageThumbnailCache: ObservableObject {
         return task
     }
 
+    /// 侧栏行消失时取消尚未完成的渲染；已渲染的缩略图仍保留在缓存中供回滚复用。
+    public func cancelPageLoad(pageNumber: Int) {
+        guard let entry = pageTasks.removeValue(forKey: pageNumber) else { return }
+        entry.task.cancel()
+    }
+
+    /// 测试用：当前登记在案的页任务数量。
+    var pendingPageLoadCount: Int { pageTasks.count }
+
     private func recordPageImageAccess(_ pageNumber: Int) {
         pageOrder.removeAll { $0 == pageNumber }
         pageOrder.append(pageNumber)

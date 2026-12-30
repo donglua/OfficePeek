@@ -204,6 +204,29 @@ struct KitReviewFixTests {
         #expect(Set(store.thumbnails.keys).isSubset(of: Set(store.records.map(\.id))))
     }
 
+    @Test("取消离屏页任务会移除待处理任务且不写入该页缩略图")
+    func cancellingOffscreenPageLoad() async throws {
+        let dir = try makeTempDir()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let url = dir.appendingPathComponent("deck.pptx")
+        try TestFixtures.writeMinimalPPTX(to: url, slides: (1...5).map { index in
+            (backgroundHex: "FF0000", title: "Slide \(index)")
+        })
+
+        let cache = PageThumbnailCache()
+        var tasks: [Int: Task<Void, Never>?] = [:]
+        for page in 1...5 {
+            tasks[page] = cache.loadPageThumbnail(from: url, pageNumber: page)
+        }
+        cache.cancelPageLoad(pageNumber: 4)
+        #expect(cache.pendingPageLoadCount == 4)
+        for page in 1...5 where page != 4 {
+            await tasks[page]??.value
+        }
+        #expect(cache.pageImages[4] == nil)
+        #expect(cache.pendingPageLoadCount == 0)
+    }
+
     @Test("PNG 导出拒绝非有限或超过像素上限的 maxSize")
     func exportRejectsInvalidMaxSizes() throws {
         let dir = try makeTempDir()

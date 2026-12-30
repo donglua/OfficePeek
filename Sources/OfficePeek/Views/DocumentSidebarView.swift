@@ -172,6 +172,9 @@ struct DocumentSidebarView: View {
                     .onAppear {
                         pageThumbnailCache.loadPageThumbnail(from: fileURL, pageNumber: pageNumber)
                     }
+                    .onDisappear {
+                        pageThumbnailCache.cancelPageLoad(pageNumber: pageNumber)
+                    }
                 }
             }
             .padding(.vertical, 12)
