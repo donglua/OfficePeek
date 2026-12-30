@@ -112,6 +112,16 @@ public struct RecentFileRecord: Codable, Identifiable, Equatable, Sendable {
     }
 }
 
+/// 逐条容错解码：单条记录损坏时只丢弃该条，而不是让整个最近记录数组解码失败。
+private struct LossyRecentFileRecord: Decodable {
+    let value: RecentFileRecord?
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.singleValueContainer()
+        value = try? container.decode(RecentFileRecord.self)
+    }
+}
+
 /// 限制封面缩略图同时离屏渲染的并发数量，避免启动时抢占主预览或打满线程池
 actor ThumbnailRenderGate {
     private let limit: Int
@@ -597,11 +607,23 @@ public final class RecentFilesStore: ObservableObject {
     }
 
     private func loadFromDisk() {
-        guard let data = try? Data(contentsOf: storageURL),
-              let decoded = try? JSONDecoder().decode([RecentFileRecord].self, from: data) else {
+        guard let data = try? Data(contentsOf: storageURL), !data.isEmpty else { return }
+        if let decoded = try? JSONDecoder().decode([RecentFileRecord].self, from: data) {
+            records = decoded
             return
         }
-        records = decoded
+        // 整份解码失败时退回逐条解码，保留仍可读的记录，并先把原文件备份下来。
+        let lossy = (try? JSONDecoder().decode([LossyRecentFileRecord].self, from: data))?
+            .compactMap(\.value) ?? []
+        backupCorruptRecentsFile(data)
+        records = lossy
+    }
+
+    private func backupCorruptRecentsFile(_ data: Data) {
+        let backupURL = storageURL.appendingPathExtension(
+            "corrupt-\(Int(Date().timeIntervalSince1970)).bak"
+        )
+        try? data.write(to: backupURL, options: .atomic)
     }
 
     private func saveToDisk() {

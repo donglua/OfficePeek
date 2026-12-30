@@ -181,4 +181,52 @@ struct KitReviewFixTests {
         #expect(data.starts(with: Data([0x89, 0x50, 0x4E, 0x47])))
         #expect(data.count > 100)
     }
+
+    @Test("最近记录 JSON 单条损坏时保留其余记录并备份原文件")
+    func corruptedRecentRecordKeepsValidEntries() throws {
+        let dir = try makeTempDir()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let storageURL = dir.appendingPathComponent("recent.json")
+        let valid = RecentFileRecord(
+            path: dir.appendingPathComponent("valid.docx").path,
+            displayName: "valid.docx",
+            format: .docx,
+            pageCount: 2,
+            sheetNames: [],
+            fileSizeBytes: 100,
+            viewerMode: .jzOffice
+        )
+        let validData = try JSONEncoder().encode([valid])
+        var array = try #require(
+            JSONSerialization.jsonObject(with: validData) as? [[String: Any]]
+        )
+        array.append(["path": NSNull(), "displayName": "broken"])
+        try JSONSerialization.data(withJSONObject: array).write(to: storageURL)
+
+        let store = RecentFilesStore(storageURL: storageURL)
+
+        #expect(store.records.map(\.id) == [valid.id])
+        let backups = try FileManager.default.contentsOfDirectory(atPath: dir.path)
+            .filter { $0.hasPrefix("recent.json.corrupt-") }
+        #expect(backups.count == 1)
+    }
+
+    @Test("最近记录文件完全无法解析时备份原文件而不是静默覆盖")
+    func unreadableRecentFileIsBackedUp() throws {
+        let dir = try makeTempDir()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let storageURL = dir.appendingPathComponent("recent.json")
+        try Data("not-json".utf8).write(to: storageURL)
+
+        let store = RecentFilesStore(storageURL: storageURL)
+        #expect(store.records.isEmpty)
+
+        let backups = try FileManager.default.contentsOfDirectory(atPath: dir.path)
+            .filter { $0.hasPrefix("recent.json.corrupt-") }
+        #expect(backups.count == 1)
+        #expect(
+            try String(contentsOf: dir.appendingPathComponent(backups[0]), encoding: .utf8)
+                == "not-json"
+        )
+    }
 }
