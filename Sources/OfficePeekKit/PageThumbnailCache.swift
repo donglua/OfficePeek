@@ -11,7 +11,7 @@ public final class PageThumbnailCache: ObservableObject {
     @Published public private(set) var pageImages: [Int: NSImage] = [:]
     private var currentFilePath: String = ""
     private var documentTask: Task<OfficeDocument, Error>?
-    private var pageTasks: [Int: Task<Void, Never>] = [:]
+    private var pageTasks: [Int: (id: UUID, task: Task<Void, Never>)] = [:]
     private var pageOrder: [Int] = []
     private let renderGate = ThumbnailRenderGate(limit: 2)
 
@@ -31,8 +31,8 @@ public final class PageThumbnailCache: ObservableObject {
     private func clear(forPath newPath: String) {
         documentTask?.cancel()
         documentTask = nil
-        for task in pageTasks.values {
-            task.cancel()
+        for entry in pageTasks.values {
+            entry.task.cancel()
         }
         pageTasks.removeAll()
         pageImages.removeAll()
@@ -49,13 +49,16 @@ public final class PageThumbnailCache: ObservableObject {
         let stdURL = url.standardizedFileURL
         reset(for: stdURL)
         if pageImages[pageNumber] != nil { return nil }
-        if let existing = pageTasks[pageNumber] { return existing }
+        if let existing = pageTasks[pageNumber] { return existing.task }
 
         let expectedPath = stdURL.path
         let parseTask = sharedDocumentTask(for: expectedPath)
+        let taskID = UUID()
         let task = Task { [weak self] in
             defer {
-                if let self, self.currentFilePath == expectedPath {
+                if let self,
+                   self.currentFilePath == expectedPath,
+                   self.pageTasks[pageNumber]?.id == taskID {
                     self.pageTasks.removeValue(forKey: pageNumber)
                 }
             }
@@ -90,7 +93,7 @@ public final class PageThumbnailCache: ObservableObject {
             )
             self.recordPageImageAccess(pageNumber)
         }
-        pageTasks[pageNumber] = task
+        pageTasks[pageNumber] = (id: taskID, task: task)
         return task
     }
 
