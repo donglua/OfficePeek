@@ -1,4 +1,5 @@
 import Foundation
+import JZOffice
 import Testing
 @testable import OfficePeek
 @testable import OfficePeekKit
@@ -74,6 +75,32 @@ struct AppReviewFixTests {
 
         #expect(appState.activeFileURL == secondURL.standardizedFileURL)
         #expect(appState.activeRoute?.mode == .jzOffice)
+    }
+
+    @Test("关闭文档会替换 previewController，旧控制器与搜索状态一起释放")
+    func closeDocumentReplacesPreviewController() async throws {
+        let dir = try makeTempDir()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let url = dir.appendingPathComponent("document.docx")
+        try TestFixtures.writeMinimalFloatingDOCX(to: url)
+
+        let store = RecentFilesStore(storageURL: dir.appendingPathComponent("recent.json"))
+        let appState = AppState(recentStore: store)
+        appState.openDocument(at: url)
+        _ = await waitUntil { !store.records.isEmpty }
+
+        var old: OfficePreviewController? = appState.previewController
+        weak var weakOld = old
+        old?.presentSearch()
+        #expect(old?.isSearchPresented == true)
+
+        appState.closeDocument()
+
+        #expect(appState.previewController !== old)
+        #expect(appState.previewController.isSearchPresented == false)
+        #expect(appState.activeFileURL == nil)
+        old = nil
+        #expect(weakOld == nil)
     }
 }
 

@@ -19,7 +19,7 @@ public final class AppState: ObservableObject {
     @Published public private(set) var canStartPresentation: Bool = false
 
     public let recentStore: RecentFilesStore
-    public let previewController = OfficePreviewController()
+    @Published public private(set) var previewController = OfficePreviewController()
     public let pdfController = PDFReaderController()
     public let pageThumbnailCache = PageThumbnailCache()
 
@@ -31,18 +31,11 @@ public final class AppState: ObservableObject {
     }
     private var activePresenter: (any PresentationPresenting)?
     private var cancellables: Set<AnyCancellable> = []
+    private var previewControllerCancellable: AnyCancellable?
 
     public init(recentStore: RecentFilesStore? = nil) {
         self.recentStore = recentStore ?? RecentFilesStore()
-        previewController.objectWillChange
-            .receive(on: RunLoop.main)
-            .sink { [weak self] _ in
-                MainActor.assumeIsolated {
-                    self?.refreshPresentationAvailability()
-                    self?.objectWillChange.send()
-                }
-            }
-            .store(in: &cancellables)
+        bindPreviewController()
         pdfController.objectWillChange
             .receive(on: RunLoop.main)
             .sink { [weak self] _ in
@@ -51,6 +44,24 @@ public final class AppState: ObservableObject {
                 }
             }
             .store(in: &cancellables)
+    }
+
+    /// 转发 OfficePreviewController 的变更，并刷新依赖 metadata 的演示可用状态。
+    private func bindPreviewController() {
+        previewControllerCancellable = previewController.objectWillChange
+            .receive(on: RunLoop.main)
+            .sink { [weak self] _ in
+                MainActor.assumeIsolated {
+                    self?.refreshPresentationAvailability()
+                    self?.objectWillChange.send()
+                }
+            }
+    }
+
+    /// 关闭文档或切换文档时丢弃整个 controller，确保解析模型与图片缓存随文档释放。
+    private func replacePreviewController() {
+        previewController = OfficePreviewController()
+        bindPreviewController()
     }
 
     public var activeViewerMode: DocumentViewerMode? {
@@ -228,6 +239,7 @@ public final class AppState: ObservableObject {
         activeFileURL = nil
         activeRoute = nil
         showWarningsSheet = false
+        replacePreviewController()
         refreshPresentationAvailability()
     }
 
