@@ -108,4 +108,27 @@ struct KitReviewFixTests {
         #expect(store.thumbnails[record.id] == nil)
         #expect(cacheFiles(in: cacheDir).isEmpty)
     }
+
+    @Test("分页缩略图缓存会淘汰超出上限的页面")
+    func pageThumbnailCacheEvictsOldPages() async throws {
+        let dir = try makeTempDir()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let url = dir.appendingPathComponent("long-deck.pptx")
+        let slides = (1...26).map { index in
+            (backgroundHex: index % 2 == 0 ? "FF0000" : "00FF00", title: "Slide \(index)")
+        }
+        try TestFixtures.writeMinimalPPTX(to: url, slides: slides)
+
+        let cache = PageThumbnailCache()
+        var tasks: [Task<Void, Never>?] = []
+        for page in 1...26 {
+            tasks.append(cache.loadPageThumbnail(from: url, pageNumber: page))
+        }
+        for task in tasks {
+            await task?.value
+        }
+
+        #expect(cache.pageImages.count == PageThumbnailCache.maxRetainedPageImages)
+        #expect(cache.pageImages.count < 26)
+    }
 }

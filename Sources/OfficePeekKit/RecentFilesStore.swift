@@ -113,7 +113,7 @@ public struct RecentFileRecord: Codable, Identifiable, Equatable, Sendable {
 }
 
 /// 限制封面缩略图同时离屏渲染的并发数量，避免启动时抢占主预览或打满线程池
-private actor ThumbnailRenderGate {
+actor ThumbnailRenderGate {
     private let limit: Int
     private var activeCount: Int = 0
     private var waiters: [CheckedContinuation<Void, Never>] = []
