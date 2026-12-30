@@ -40,13 +40,24 @@ else
     swift test --enable-swift-testing --disable-xctest
 fi
 
-echo "==> [2/3] Building OfficePeek release executable..."
-swift build -c release
+echo "==> [2/3] Building OfficePeek universal release executable..."
+swift build -c release --arch arm64 --arch x86_64
+RELEASE_BIN_DIR="$(swift build -c release --arch arm64 --arch x86_64 --show-bin-path | tail -n 1)"
+RELEASE_BIN="${RELEASE_BIN_DIR}/OfficePeek"
+if [[ ! -f "${RELEASE_BIN}" ]]; then
+    RELEASE_BIN="${ROOT_DIR}/.build/release/OfficePeek"
+fi
+ARCHS="$(lipo -archs "${RELEASE_BIN}" 2>/dev/null || true)"
+if [[ "${ARCHS}" != *arm64* || "${ARCHS}" != *x86_64* ]]; then
+    echo "::error::Release executable is not universal: ${ARCHS:-unknown} (${RELEASE_BIN})"
+    exit 1
+fi
+echo "    Architectures: ${ARCHS}"
 
 echo "==> [3/3] Packaging macOS application bundle (${APP_BUNDLE})..."
 rm -rf "${APP_BUNDLE}"
 mkdir -p "${APP_BUNDLE}/Contents/MacOS" "${APP_BUNDLE}/Contents/Resources"
-cp -f "${ROOT_DIR}/.build/release/OfficePeek" "${APP_BUNDLE}/Contents/MacOS/OfficePeek"
+cp -f "${RELEASE_BIN}" "${APP_BUNDLE}/Contents/MacOS/OfficePeek"
 cp -f "${ROOT_DIR}/Resources/Info.plist" "${APP_BUNDLE}/Contents/Info.plist"
 if [[ -n "${OFFICEPEEK_VERSION:-}" ]]; then
     plutil -replace CFBundleShortVersionString -string "${OFFICEPEEK_VERSION}" "${APP_BUNDLE}/Contents/Info.plist"
