@@ -138,7 +138,7 @@ public struct BrandLogoView: View {
             x: 0,
             y: max(0.5, size * 0.03)
         )
-        .accessibilityLabel("OfficePeek")
+        .accessibilityHidden(true)
     }
 }
 

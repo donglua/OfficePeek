@@ -12,13 +12,13 @@ public enum ThemeColor {
     public static let insetBackground = Color.primary.opacity(0.035)
     public static let hoverBackground = Color.primary.opacity(0.055)
 
-    public static let docxPrimary = Color(red: 0.16, green: 0.44, blue: 0.96)
+    public static let docxPrimary = Color(red: 0.10, green: 0.36, blue: 0.86)
     public static let docxTint = Color.blue.opacity(0.12)
 
-    public static let pptxPrimary = Color(red: 0.94, green: 0.38, blue: 0.12)
+    public static let pptxPrimary = Color(red: 0.78, green: 0.27, blue: 0.05)
     public static let pptxTint = Color.orange.opacity(0.12)
 
-    public static let xlsxPrimary = Color(red: 0.10, green: 0.65, blue: 0.34)
+    public static let xlsxPrimary = Color(red: 0.05, green: 0.47, blue: 0.22)
     public static let xlsxTint = Color.green.opacity(0.12)
 
     public static let pdfPrimary = Color(red: 0.84, green: 0.24, blue: 0.24)

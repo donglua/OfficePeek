@@ -521,6 +521,7 @@ struct PDFSearchBarView: View {
                 .buttonStyle(.borderless)
                 .disabled(controller.searchResults.isEmpty)
                 .help("上一个匹配 (⌘⇧G)")
+                .accessibilityLabel("上一个匹配")
 
                 Button {
                     controller.findNext()
@@ -531,6 +532,7 @@ struct PDFSearchBarView: View {
                 .buttonStyle(.borderless)
                 .disabled(controller.searchResults.isEmpty)
                 .help("下一个匹配 (⌘G)")
+                .accessibilityLabel("下一个匹配")
             }
 
             Button {
@@ -542,6 +544,7 @@ struct PDFSearchBarView: View {
             }
             .buttonStyle(.plain)
             .help("关闭查找栏 (Esc)")
+            .accessibilityLabel("关闭查找栏")
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 7)

@@ -1,5 +1,6 @@
 import Testing
 import SwiftUI
+import AppKit
 import JZOffice
 @testable import OfficePeek
 
@@ -8,9 +9,9 @@ struct ThemeTests {
 
     @Test("ThemeColor 格式专用色与微调色值对齐设计规范")
     func formatColors() {
-        let expectedDocx = Color(red: 0.16, green: 0.44, blue: 0.96)
-        let expectedPptx = Color(red: 0.94, green: 0.38, blue: 0.12)
-        let expectedXlsx = Color(red: 0.10, green: 0.65, blue: 0.34)
+        let expectedDocx = Color(red: 0.10, green: 0.36, blue: 0.86)
+        let expectedPptx = Color(red: 0.78, green: 0.27, blue: 0.05)
+        let expectedXlsx = Color(red: 0.05, green: 0.47, blue: 0.22)
 
         #expect(ThemeColor.docxPrimary == expectedDocx)
         #expect(ThemeColor.pptxPrimary == expectedPptx)
@@ -63,5 +64,24 @@ struct ThemeTests {
         #expect(ThemeRadius.card == 12)
         #expect(ThemeRadius.large == 14)
         #expect(ThemeRadius.squircle == 18)
+    }
+
+    @Test("格式徽章白字对比度不低于 WCAG AA 4.5:1")
+    func badgeTextContrast() throws {
+        func relativeLuminance(of color: Color) throws -> Double {
+            let nsColor = try #require(NSColor(color).usingColorSpace(.sRGB))
+            func linear(_ component: CGFloat) -> Double {
+                let value = Double(component)
+                return value <= 0.04045 ? value / 12.92 : pow((value + 0.055) / 1.055, 2.4)
+            }
+            return 0.2126 * linear(nsColor.redComponent)
+                + 0.7152 * linear(nsColor.greenComponent)
+                + 0.0722 * linear(nsColor.blueComponent)
+        }
+
+        for color in [ThemeColor.docxPrimary, ThemeColor.pptxPrimary, ThemeColor.xlsxPrimary] {
+            let contrast = 1.05 / (try relativeLuminance(of: color) + 0.05)
+            #expect(contrast >= 4.5)
+        }
     }
 }
