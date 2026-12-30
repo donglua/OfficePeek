@@ -279,9 +279,11 @@ public struct RecentFileCardView: View {
                     .monospacedDigit()
                     .lineLimit(1)
                 Spacer(minLength: 6)
-                Text(item.relativeLastOpenedText())
-                    .lineLimit(1)
-                    .foregroundColor(.secondary.opacity(0.85))
+                TimelineView(.periodic(from: .now, by: 60)) { context in
+                    Text(item.relativeLastOpenedText(relativeTo: context.date))
+                        .lineLimit(1)
+                        .foregroundColor(.secondary.opacity(0.85))
+                }
             }
             .font(ThemeTypography.metaCaption)
             .foregroundColor(.secondary)
