@@ -145,18 +145,33 @@ public enum OfficePageRenderer {
         return max(100_000, min(2_000_000, outW * outH * 2))
     }
 
+    /// 单次导出中全部图片共享的像素预算；单图预算还要再按 part 数均摊，
+    /// 避免一页几十张图时只看单图上限导致总量膨胀。
+    private static let totalImagePixelBudget = 32_000_000
+    private static let minimumImagePixelBudget = 16_384
+
     private static func loadImages(
         parts: [String],
         filePath: String,
-        maxPixelBudget: Int
+        totalPixelBudget: Int,
+        maxPixelPerImage: Int
     ) -> [String: CGImage] {
-        var result: [String: CGImage] = [:]
+        var uniqueParts: [String] = []
         var seen: Set<String> = []
         for part in parts where !part.isEmpty {
             guard seen.insert(part).inserted else { continue }
+            uniqueParts.append(part)
+        }
+        guard !uniqueParts.isEmpty else { return [:] }
+        let perImageBudget = max(
+            minimumImagePixelBudget,
+            min(maxPixelPerImage, totalPixelBudget / uniqueParts.count)
+        )
+        var result: [String: CGImage] = [:]
+        for part in uniqueParts {
             guard let data = try? NativeCore.readPart(at: filePath, part: part),
                   !data.isEmpty,
-                  let image = ImageStore.decodeCGImage(from: data, maxPixels: maxPixelBudget) else {
+                  let image = ImageStore.decodeCGImage(from: data, maxPixels: perImageBudget) else {
                 continue
             }
             result[part] = image
@@ -181,7 +196,12 @@ public enum OfficePageRenderer {
         )
         let budget = pixelBudget(logicalSize: slideSize, maxSize: maxSize)
         let parts = page.elements.compactMap { $0.type == .image ? $0.image : nil }
-        let images = loadImages(parts: parts, filePath: filePath, maxPixelBudget: budget)
+        let images = loadImages(
+            parts: parts,
+            filePath: filePath,
+            totalPixelBudget: totalImagePixelBudget,
+            maxPixelPerImage: budget
+        )
 
         return try renderBitmap(logicalSize: slideSize, maxSize: maxSize) { ctx in
             let bg = CGElementDrawer.argbToCGColor(page.background) ?? CGColor(srgbRed: 1, green: 1, blue: 1, alpha: 1)
@@ -208,28 +228,13 @@ public enum OfficePageRenderer {
         let docSize = CGSize(width: docW, height: docH)
         let budget = pixelBudget(logicalSize: docSize, maxSize: maxSize)
 
-        var parts: [String] = []
-        for block in (document.headerBlocks + document.blocks + document.footerBlocks) {
-            if block.type == .image, let part = block.image {
-                parts.append(part)
-            } else if block.type == .table {
-                for row in block.rows {
-                    for cell in row {
-                        for p in cell {
-                            if let part = p.image {
-                                parts.append(part)
-                            }
-                        }
-                    }
-                }
-            }
-            for p in block.paragraphs {
-                if let part = p.image {
-                    parts.append(part)
-                }
-            }
-        }
-        let images = loadImages(parts: parts, filePath: filePath, maxPixelBudget: budget)
+        let parts = docxImageParts(plan: plan, page: targetPage)
+        let images = loadImages(
+            parts: parts,
+            filePath: filePath,
+            totalPixelBudget: totalImagePixelBudget,
+            maxPixelPerImage: budget
+        )
 
         return try renderBitmap(logicalSize: docSize, maxSize: maxSize) { ctx in
             ctx.setFillColor(CGColor(srgbRed: 1, green: 1, blue: 1, alpha: 1))
@@ -280,13 +285,12 @@ public enum OfficePageRenderer {
 
         // 按视口收集可见的浮动图片并按总预算均摊解码，保证 PNG 导出与封面/主预览一致
         let neededParts = CGElementDrawer.visibleSheetImageParts(sheet: sheet, viewport: viewport)
-        let images: [String: CGImage]
-        if neededParts.isEmpty {
-            images = [:]
-        } else {
-            let perImageBudget = max(200_000, 4_000_000 / max(1, neededParts.count))
-            images = loadImages(parts: neededParts, filePath: filePath, maxPixelBudget: perImageBudget)
-        }
+        let images = loadImages(
+            parts: neededParts,
+            filePath: filePath,
+            totalPixelBudget: 8_000_000,
+            maxPixelPerImage: 4_000_000
+        )
 
         return try renderBitmap(logicalSize: previewSize, maxSize: maxSize) { ctx in
             CGElementDrawer.drawSpreadsheet(
@@ -297,5 +301,53 @@ public enum OfficePageRenderer {
                 images: images
             )
         }
+    }
+
+    /// 只收集当前 DOCX 目标页引用到的图片 part（含页眉页脚与表格分片），
+    /// 而不是整篇文档的全部图片。
+    private static func docxImageParts(
+        plan: CGElementDrawer.DocxLayoutPlan,
+        page: CGElementDrawer.DocxPageFrame?
+    ) -> [String] {
+        var parts: [String] = []
+
+        func appendElement(_ element: OfficeElement, tableSlice: CGElementDrawer.DocxTableSlice?) {
+            if let image = element.image, !image.isEmpty {
+                parts.append(image)
+            }
+            for paragraph in element.paragraphs {
+                if let image = paragraph.image, !image.isEmpty {
+                    parts.append(image)
+                }
+            }
+            guard element.type == .table else { return }
+            let range = tableSlice?.rowRange ?? 0..<element.rows.count
+            for (rowIndex, row) in element.rows.enumerated() where range.contains(rowIndex) {
+                for cell in row {
+                    for paragraph in cell {
+                        if let image = paragraph.image, !image.isEmpty {
+                            parts.append(image)
+                        }
+                    }
+                }
+            }
+        }
+
+        if let page {
+            for placement in page.headerPlacements {
+                appendElement(placement.element, tableSlice: nil)
+            }
+            for index in page.bodyIndices where plan.placements.indices.contains(index) {
+                appendElement(plan.placements[index].element, tableSlice: page.tableSlices[index])
+            }
+            for placement in page.footerPlacements {
+                appendElement(placement.element, tableSlice: nil)
+            }
+        } else {
+            for index in plan.zOrder where plan.placements.indices.contains(index) {
+                appendElement(plan.placements[index].element, tableSlice: nil)
+            }
+        }
+        return parts
     }
 }
