@@ -35,6 +35,19 @@ struct PresentationViewModelTests {
         )
     }
 
+    @MainActor
+    private func waitUntil(
+        timeout: Duration = .seconds(3),
+        _ condition: @escaping @MainActor () -> Bool
+    ) async -> Bool {
+        let deadline = ContinuousClock.now + timeout
+        while ContinuousClock.now < deadline {
+            if condition() { return true }
+            try? await Task.sleep(for: .milliseconds(10))
+        }
+        return condition()
+    }
+
     @Test("翻页更新会话、驱动渲染器焦点并显示 HUD")
     @MainActor
     func navigationDrivesRendererAndHUD() {
@@ -108,8 +121,7 @@ struct PresentationViewModelTests {
         let vm = makeViewModel(cursor: cursor, delay: .milliseconds(30))
         vm.start()
         #expect(vm.isHUDVisible)
-        try await Task.sleep(for: .milliseconds(200))
-        #expect(!vm.isHUDVisible)
+        #expect(await waitUntil { !vm.isHUDVisible })
         #expect(cursor.hideUntilMovesCount == 1)
         vm.finish()
     }
@@ -120,8 +132,7 @@ struct PresentationViewModelTests {
         let cursor = FakePresentationCursor()
         let vm = makeViewModel(cursor: cursor, delay: .milliseconds(40))
         vm.start()
-        try await Task.sleep(for: .milliseconds(120))
-        #expect(!vm.isHUDVisible)
+        #expect(await waitUntil { !vm.isHUDVisible })
 
         vm.handle(.toggleLaser)
         #expect(vm.isHUDVisible)

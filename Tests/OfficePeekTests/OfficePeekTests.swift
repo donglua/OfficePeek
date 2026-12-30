@@ -581,10 +581,18 @@ struct OfficePeekTests {
         #expect(redPixel.r > 200 && redPixel.b < 50)
 
         // 修改原文件内容后，磁盘缓存 key 应自动失效并重新渲染为蓝色封面
-        try await Task.sleep(nanoseconds: 20_000_000)
+        // 用显式 mtime 代替 sleep，避免依赖文件系统时间戳精度或慢机器上的时序。
+        try FileManager.default.setAttributes(
+            [.modificationDate: Date(timeIntervalSince1970: 1_800_000_000)],
+            ofItemAtPath: pptxURL.path
+        )
         try TestFixtures.writeMinimalPPTX(to: pptxURL, slides: [
             (backgroundHex: "0000FF", title: "Modified Slide")
         ])
+        try FileManager.default.setAttributes(
+            [.modificationDate: Date(timeIntervalSince1970: 1_800_000_060)],
+            ofItemAtPath: pptxURL.path
+        )
         let store3 = RecentFilesStore(storageURL: storageURL, thumbnailCacheDirectory: cacheDir)
         await store3.loadThumbnailIfNeeded(for: record)
         let updatedThumb = try #require(store3.thumbnails[record.id])

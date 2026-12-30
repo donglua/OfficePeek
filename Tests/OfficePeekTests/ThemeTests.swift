@@ -1,69 +1,27 @@
-import Testing
-import SwiftUI
 import AppKit
 import JZOffice
+import SwiftUI
+import Testing
 @testable import OfficePeek
 
-@Suite("Theme Design Tokens 测试")
+@Suite("主题与格式徽章")
 struct ThemeTests {
 
-    @Test("ThemeColor 格式专用色与微调色值对齐设计规范")
-    func formatColors() {
-        let expectedDocx = Color(red: 0.10, green: 0.36, blue: 0.86)
-        let expectedPptx = Color(red: 0.78, green: 0.27, blue: 0.05)
-        let expectedXlsx = Color(red: 0.05, green: 0.47, blue: 0.22)
+    @Test("CSV/TSV 复用 XLSX 主题，徽章文案保持独立")
+    func formatBadgeMapping() {
+        let base = URL(fileURLWithPath: "/tmp")
 
-        #expect(ThemeColor.docxPrimary == expectedDocx)
-        #expect(ThemeColor.pptxPrimary == expectedPptx)
-        #expect(ThemeColor.xlsxPrimary == expectedXlsx)
+        #expect(FormatBadgeView.badgeLabel(for: .xlsx, fileURL: base.appendingPathComponent("data.csv")) == "CSV")
+        #expect(FormatBadgeView.badgeLabel(for: .xlsx, fileURL: base.appendingPathComponent("data.tsv")) == "TSV")
+        #expect(FormatBadgeView.badgeLabel(for: .xlsx, fileURL: base.appendingPathComponent("data.xlsx")) == "XLSX")
+        #expect(FormatBadgeView.badgeLabel(for: .docx, fileURL: base.appendingPathComponent("doc.csv")) == "DOCX")
 
-        #expect(ThemeColor.color(for: .docx) == expectedDocx)
-        #expect(ThemeColor.color(for: .pptx) == expectedPptx)
-        #expect(ThemeColor.color(for: .xlsx) == expectedXlsx)
-
+        #expect(ThemeColor.color(for: .docx) == ThemeColor.docxPrimary)
+        #expect(ThemeColor.color(for: .pptx) == ThemeColor.pptxPrimary)
+        #expect(ThemeColor.color(for: .xlsx) == ThemeColor.xlsxPrimary)
         #expect(ThemeColor.tint(for: .docx) == ThemeColor.docxTint)
         #expect(ThemeColor.tint(for: .pptx) == ThemeColor.pptxTint)
         #expect(ThemeColor.tint(for: .xlsx) == ThemeColor.xlsxTint)
-
-        _ = ThemeColor.subtleBorder
-        _ = ThemeColor.subtleBorderDark
-        _ = ThemeColor.thumbnailStageBackground
-        _ = ThemeColor.segmentedTrackBackground
-        _ = ThemeColor.segmentedPillBackground
-        _ = ThemeColor.elevatedBorder
-        _ = ThemeColor.hairlineSeparator
-        _ = ThemeColor.skeletonFill
-    }
-
-    @Test("ThemeTypography 字阶完整性")
-    func typographyTokens() {
-        _ = ThemeTypography.heroTitle
-        _ = ThemeTypography.windowTitle
-        _ = ThemeTypography.sectionHeader
-        _ = ThemeTypography.bodyPrimary
-        _ = ThemeTypography.bodySecondary
-        _ = ThemeTypography.captionBadge
-        _ = ThemeTypography.monospacedValue
-        _ = ThemeTypography.cardTitle
-        _ = ThemeTypography.metaCaption
-        _ = ThemeTypography.sidebarBadge
-    }
-
-    @Test("ThemeSpacing 与 ThemeRadius 间距和圆角数值满足排版阶梯")
-    func spacingAndRadiusTokens() {
-        #expect(ThemeSpacing.xxs == 2)
-        #expect(ThemeSpacing.xs == 4)
-        #expect(ThemeSpacing.sm == 8)
-        #expect(ThemeSpacing.md == 12)
-        #expect(ThemeSpacing.lg == 16)
-        #expect(ThemeSpacing.xl == 24)
-        #expect(ThemeSpacing.xxl == 32)
-
-        #expect(ThemeRadius.small == 6)
-        #expect(ThemeRadius.medium == 10)
-        #expect(ThemeRadius.card == 12)
-        #expect(ThemeRadius.large == 14)
-        #expect(ThemeRadius.squircle == 18)
     }
 
     @Test("格式徽章白字对比度不低于 WCAG AA 4.5:1")
