@@ -122,6 +122,25 @@ private struct LossyRecentFileRecord: Decodable {
     }
 }
 
+/// 带 schema 版本的持久化外层；读取仍兼容旧版裸数组。
+private struct RecentFilesFile: Codable {
+    let schemaVersion: Int
+    let records: [RecentFileRecord]
+
+    static let currentSchemaVersion = 1
+}
+
+private struct LossyRecentFilesFile: Decodable {
+    let records: [LossyRecentFileRecord]
+
+    enum CodingKeys: String, CodingKey { case schemaVersion, records }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        records = try container.decode([LossyRecentFileRecord].self, forKey: .records)
+    }
+}
+
 /// 限制封面缩略图同时离屏渲染的并发数量，避免启动时抢占主预览或打满线程池
 actor ThumbnailRenderGate {
     private let limit: Int
@@ -190,6 +209,10 @@ public final class RecentFilesStore: ObservableObject {
             recomputeFilteredRecords()
         }
     }
+
+    /// 最近记录文件损坏并恢复时的一次性提示，由欢迎页消费后调用 consumeRecoveryNotice()。
+    @Published public private(set) var recoveryNotice: String?
+    public private(set) var corruptBackupURL: URL?
 
     private let storageURL: URL
     public let thumbnailCacheDirectory: URL
@@ -621,28 +644,52 @@ public final class RecentFilesStore: ObservableObject {
 
     private func loadFromDisk() {
         guard let data = try? Data(contentsOf: storageURL), !data.isEmpty else { return }
-        if let decoded = try? JSONDecoder().decode([RecentFileRecord].self, from: data) {
-            records = decoded
+        if let file = try? JSONDecoder().decode(RecentFilesFile.self, from: data) {
+            records = file.records
+            return
+        }
+        // 旧版裸数组格式：保持向后兼容。
+        if let legacy = try? JSONDecoder().decode([RecentFileRecord].self, from: data) {
+            records = legacy
             return
         }
         // 整份解码失败时退回逐条解码，保留仍可读的记录，并先把原文件备份下来。
-        let lossy = (try? JSONDecoder().decode([LossyRecentFileRecord].self, from: data))?
-            .compactMap(\.value) ?? []
+        if let envelope = try? JSONDecoder().decode(LossyRecentFilesFile.self, from: data) {
+            backupCorruptRecentsFile(data)
+            records = envelope.records.compactMap(\.value)
+            return
+        }
+        if let legacyLossy = try? JSONDecoder().decode([LossyRecentFileRecord].self, from: data) {
+            backupCorruptRecentsFile(data)
+            records = legacyLossy.compactMap(\.value)
+            return
+        }
         backupCorruptRecentsFile(data)
-        records = lossy
+        records = []
     }
 
-    private func backupCorruptRecentsFile(_ data: Data) {
+    public func consumeRecoveryNotice() -> String? {
+        guard let notice = recoveryNotice else { return nil }
+        recoveryNotice = nil
+        return notice
+    }
+
+    @discardableResult
+    private func backupCorruptRecentsFile(_ data: Data) -> URL {
         let backupURL = storageURL.appendingPathExtension(
-            "corrupt-\(Int(Date().timeIntervalSince1970)).bak"
+            "corrupt-\(Int(Date().timeIntervalSince1970))-\(UUID().uuidString.prefix(8)).bak"
         )
         try? data.write(to: backupURL, options: .atomic)
+        corruptBackupURL = backupURL
+        recoveryNotice = "最近记录文件已损坏，已备份原文件并恢复可读记录。"
+        return backupURL
     }
 
     private func saveToDisk() {
         let dir = storageURL.deletingLastPathComponent()
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-        guard let data = try? JSONEncoder().encode(records) else { return }
+        let file = RecentFilesFile(schemaVersion: RecentFilesFile.currentSchemaVersion, records: records)
+        guard let data = try? JSONEncoder().encode(file) else { return }
         try? data.write(to: storageURL, options: .atomic)
     }
 }

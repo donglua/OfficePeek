@@ -49,6 +49,11 @@ struct WelcomeView: View {
                 onRejected: { message in appState.showToast(message) }
             )
         }
+        .task {
+            if let notice = recentStore.consumeRecoveryNotice() {
+                appState.showToast(notice)
+            }
+        }
     }
 
     private var headerBar: some View {

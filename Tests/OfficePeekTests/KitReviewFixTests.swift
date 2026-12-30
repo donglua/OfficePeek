@@ -207,9 +207,29 @@ struct KitReviewFixTests {
         let store = RecentFilesStore(storageURL: storageURL)
 
         #expect(store.records.map(\.id) == [valid.id])
+        #expect(store.recoveryNotice != nil)
+        #expect(store.consumeRecoveryNotice() != nil)
+        #expect(store.consumeRecoveryNotice() == nil)
         let backups = try FileManager.default.contentsOfDirectory(atPath: dir.path)
             .filter { $0.hasPrefix("recent.json.corrupt-") }
         #expect(backups.count == 1)
+    }
+
+    @Test("同一秒内连续两次损坏恢复会生成不同的备份文件")
+    func multipleCorruptBackupsDoNotOverwriteEachOther() throws {
+        let dir = try makeTempDir()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let storageURL = dir.appendingPathComponent("recent.json")
+
+        for _ in 0..<2 {
+            try Data("not-json".utf8).write(to: storageURL)
+            _ = RecentFilesStore(storageURL: storageURL)
+        }
+
+        let backups = try FileManager.default.contentsOfDirectory(atPath: dir.path)
+            .filter { $0.hasPrefix("recent.json.corrupt-") }
+        #expect(backups.count == 2)
+        #expect(Set(backups).count == 2)
     }
 
     @Test("最近记录文件完全无法解析时备份原文件而不是静默覆盖")
