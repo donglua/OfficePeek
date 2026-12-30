@@ -134,6 +134,50 @@ struct KitReviewFixTests {
         #expect(cache.pageImages.count < 26)
     }
 
+    @Test("读取历史记录时会规范化并合并符号链接别名")
+    func loadedRecordsCanonicalizeSymlinkAliases() throws {
+        let dir = try makeTempDir()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let realURL = dir.appendingPathComponent("manual.pdf")
+        try Data("pdf".utf8).write(to: realURL)
+        let aliasURL = dir.appendingPathComponent("alias.pdf")
+        try FileManager.default.createSymbolicLink(at: aliasURL, withDestinationURL: realURL)
+        let canonicalPath = DocumentRouter.canonicalFileURL(for: realURL).path
+
+        let older = RecentFileRecord(
+            path: aliasURL.path,
+            displayName: "alias.pdf",
+            format: .docx,
+            pageCount: 1,
+            sheetNames: [],
+            fileSizeBytes: 3,
+            lastOpenedAt: Date(timeIntervalSince1970: 100),
+            isPinned: false,
+            viewerMode: .pdfKit
+        )
+        let newer = RecentFileRecord(
+            path: canonicalPath,
+            displayName: "manual.pdf",
+            format: .docx,
+            pageCount: 2,
+            sheetNames: [],
+            fileSizeBytes: 3,
+            lastOpenedAt: Date(timeIntervalSince1970: 200),
+            isPinned: true,
+            viewerMode: .pdfKit
+        )
+        let storageURL = dir.appendingPathComponent("recent.json")
+        try JSONEncoder().encode([older, newer]).write(to: storageURL)
+
+        let store = RecentFilesStore(storageURL: storageURL)
+
+        #expect(store.records.count == 1)
+        #expect(store.records.first?.id == canonicalPath)
+        #expect(store.records.first?.isPinned == true)
+        #expect(store.records.first?.lastOpenedAt == Date(timeIntervalSince1970: 200))
+        #expect(store.records.first?.pageCount == 2)
+    }
+
     @Test("内存缩略图数量超过记录上限两倍时会淘汰最旧记录")
     func inMemoryThumbnailsAreCapped() async throws {
         let dir = try makeTempDir()

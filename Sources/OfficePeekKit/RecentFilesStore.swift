@@ -244,6 +244,10 @@ public final class RecentFilesStore: ObservableObject {
         }
         self.maxRecords = maxRecords
         loadFromDisk()
+        // 历史版本可能存过符号链接别名路径（如 /tmp 与 /private/tmp）；读取时统一规范并去重。
+        if !records.isEmpty {
+            records = Self.canonicalizedLoadedRecords(records)
+        }
         // 冷启动只做本地 JSON 解码；文件 stat、目录扫描与孤儿清理放到后台异步执行，
         // 避免最近记录多或位于网络卷时拖慢应用启动。
         cacheMaintenanceTask = Task { [weak self] in
@@ -658,6 +662,40 @@ public final class RecentFilesStore: ObservableObject {
             modificationTimestamp: modDate,
             in: directory
         )
+    }
+
+    /// 把历史记录中的别名路径规范为同一 canonical path，并按 lastOpenedAt 合并（置顶取或）。
+    private static func canonicalizedLoadedRecords(_ input: [RecentFileRecord]) -> [RecentFileRecord] {
+        var byPath: [String: RecentFileRecord] = [:]
+        var order: [String] = []
+        for record in input {
+            let canonicalPath = DocumentRouter.canonicalFileURL(for: record.fileURL).path
+            let candidate: RecentFileRecord
+            if canonicalPath == record.path {
+                candidate = record
+            } else {
+                candidate = RecentFileRecord(
+                    path: canonicalPath,
+                    displayName: record.displayName,
+                    format: record.format,
+                    pageCount: record.pageCount,
+                    sheetNames: record.sheetNames,
+                    fileSizeBytes: record.fileSizeBytes,
+                    lastOpenedAt: record.lastOpenedAt,
+                    isPinned: record.isPinned,
+                    viewerMode: record.viewerMode
+                )
+            }
+            if let existing = byPath[canonicalPath] {
+                var merged = candidate.lastOpenedAt >= existing.lastOpenedAt ? candidate : existing
+                merged.isPinned = existing.isPinned || candidate.isPinned
+                byPath[canonicalPath] = merged
+            } else {
+                byPath[canonicalPath] = candidate
+                order.append(canonicalPath)
+            }
+        }
+        return order.compactMap { byPath[$0] }
     }
 
     private func loadFromDisk() {
