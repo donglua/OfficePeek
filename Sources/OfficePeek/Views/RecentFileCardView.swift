@@ -94,6 +94,30 @@ public struct RecentFileCardView: View {
             .animation(.spring(response: 0.24, dampingFraction: 0.8), value: isHovered)
         }
         .buttonStyle(.plain)
+        // 快捷操作必须放在外层 Button 之外，且只在悬停时参与命中测试：
+        // 原来嵌在 Button label 内的 onTapGesture + opacity(0) 会留下不可见的点击热区。
+        .overlay(alignment: .topLeading) {
+            HStack(spacing: 6) {
+                quickActionChip(
+                    systemImage: item.isPinned ? "pin.fill" : "pin",
+                    foregroundColor: item.isPinned ? .orange : .secondary,
+                    helpText: item.isPinned ? "取消固定" : "固定到顶部",
+                    action: onTogglePin
+                )
+
+                quickActionChip(
+                    systemImage: "folder",
+                    foregroundColor: .secondary,
+                    helpText: "在 Finder 中显示",
+                    action: onReveal
+                )
+            }
+            .padding(10)
+            .opacity(isHovered ? 1 : 0)
+            .offset(y: isHovered ? 0 : -3)
+            .allowsHitTesting(isHovered)
+            .accessibilityHidden(!isHovered)
+        }
         .onHover { hovering in
             isHovered = hovering
         }
@@ -158,24 +182,6 @@ public struct RecentFileCardView: View {
             .clipped()
 
             HStack(alignment: .center) {
-                HStack(spacing: 6) {
-                    quickActionChip(
-                        systemImage: item.isPinned ? "pin.fill" : "pin",
-                        foregroundColor: item.isPinned ? .orange : .secondary,
-                        helpText: item.isPinned ? "取消固定" : "固定到顶部",
-                        action: onTogglePin
-                    )
-
-                    quickActionChip(
-                        systemImage: "folder",
-                        foregroundColor: .secondary,
-                        helpText: "在 Finder 中显示",
-                        action: onReveal
-                    )
-                }
-                .opacity(isHovered ? 1 : 0)
-                .offset(y: isHovered ? 0 : -3)
-
                 Spacer()
 
                 HStack(spacing: 6) {
@@ -247,23 +253,26 @@ public struct RecentFileCardView: View {
         helpText: String,
         action: @escaping () -> Void
     ) -> some View {
-        ZStack {
-            Circle()
-                .fill(.regularMaterial)
-                .frame(width: 24, height: 24)
-                .overlay(
-                    Circle()
-                        .strokeBorder(ThemeColor.subtleBorder, lineWidth: 0.5)
-                )
-                .shadow(color: Color.black.opacity(0.10), radius: 3, x: 0, y: 1)
+        Button(action: action) {
+            ZStack {
+                Circle()
+                    .fill(.regularMaterial)
+                    .frame(width: 24, height: 24)
+                    .overlay(
+                        Circle()
+                            .strokeBorder(ThemeColor.subtleBorder, lineWidth: 0.5)
+                    )
+                    .shadow(color: Color.black.opacity(0.10), radius: 3, x: 0, y: 1)
 
-            Image(systemName: systemImage)
-                .font(.system(size: 10.5, weight: .semibold))
-                .foregroundColor(foregroundColor)
+                Image(systemName: systemImage)
+                    .font(.system(size: 10.5, weight: .semibold))
+                    .foregroundColor(foregroundColor)
+            }
+            .contentShape(Circle())
         }
-        .contentShape(Circle())
-        .onTapGesture(perform: action)
+        .buttonStyle(.plain)
         .help(helpText)
+        .accessibilityLabel(helpText)
     }
 
     private var fileInfoArea: some View {
