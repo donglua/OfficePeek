@@ -235,6 +235,17 @@ struct AppReviewFixTests {
         #expect(DocumentLaunchPolicy.documentURL(fromCommandLineArgument: noExtension.path) == nil)
         #expect(DocumentLaunchPolicy.isOpenableDocument(unsupported) == true)
         #expect(DocumentLaunchPolicy.isOpenableDocument(dir) == false)
+
+        // 多选打开只保留最后一个可打开的文档，避免 N-1 次立刻被替换的异步加载。
+        #expect(DocumentLaunchPolicy.documentURLToOpen(from: []) == nil)
+        #expect(
+            DocumentLaunchPolicy.documentURLToOpen(from: [docx, dir, unsupported])
+                == DocumentRouter.canonicalFileURL(for: unsupported)
+        )
+        #expect(
+            DocumentLaunchPolicy.documentURLToOpen(from: [docx, dir])
+                == DocumentRouter.canonicalFileURL(for: docx)
+        )
     }
 }
 

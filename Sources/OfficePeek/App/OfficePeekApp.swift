@@ -18,6 +18,11 @@ enum DocumentLaunchPolicy {
         return DocumentRouter.canonicalFileURL(for: url)
     }
 
+    /// 多选打开时取最后一个可打开的 URL（单窗口只展示一个文档）。
+    static func documentURLToOpen(from urls: [URL]) -> URL? {
+        urls.reversed().first(where: isOpenableDocument).map(DocumentRouter.canonicalFileURL(for:))
+    }
+
     static func isOpenableDocument(_ url: URL) -> Bool {
         guard url.isFileURL else { return false }
         var isDirectory: ObjCBool = false
@@ -39,12 +44,10 @@ final class OfficePeekAppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func application(_ application: NSApplication, open urls: [URL]) {
-        guard !urls.isEmpty else { return }
-        // Finder 多选「打开方式」或 open -a 传入多个文件时逐个处理，最终停留在最后一个文档，
-        // 而不是静默丢掉除第一个以外的 URL。
-        for url in urls {
-            openOnMainActor(url)
-        }
+        // 单窗口应用只保留最后一个可选中的文件作为当前文档；逐个调用 openDocument
+        // 会让前 N-1 个文件立刻进入异步加载后又被下一次打开替换，纯属浪费。
+        guard let target = DocumentLaunchPolicy.documentURLToOpen(from: urls) else { return }
+        openOnMainActor(target)
     }
 
     private func openOnMainActor(_ url: URL) {
