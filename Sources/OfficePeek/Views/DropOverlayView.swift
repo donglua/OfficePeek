@@ -65,10 +65,20 @@ struct DropOverlayView: View {
     /// 从拖拽提供的 NSItemProvider 列表中提取首个本地文件 URL
     static func extractFirstFileURL(
         from providers: [NSItemProvider],
-        onResolved: @escaping @MainActor (URL) -> Void
+        onResolved: @escaping @MainActor (URL) -> Void,
+        onRejected: @escaping @MainActor (String) -> Void = { _ in }
     ) -> Bool {
-        guard let provider = providers.first else { return false }
-        provider.loadItem(forTypeIdentifier: UTType.fileURL.identifier, options: nil) { item, _ in
+        guard let provider = providers.first(where: {
+            $0.hasItemConformingToTypeIdentifier(UTType.fileURL.identifier)
+        }) else {
+            onRejected("仅支持拖入本地文档文件")
+            return false
+        }
+        provider.loadItem(forTypeIdentifier: UTType.fileURL.identifier, options: nil) { item, error in
+            if error != nil {
+                Task { @MainActor in onRejected("无法读取拖入的文件") }
+                return
+            }
             let targetURL: URL?
             if let url = item as? URL {
                 targetURL = url
@@ -79,7 +89,16 @@ struct DropOverlayView: View {
             } else {
                 targetURL = nil
             }
-            guard let url = targetURL else { return }
+            guard let url = targetURL, url.isFileURL else {
+                Task { @MainActor in onRejected("仅支持拖入本地文档文件") }
+                return
+            }
+            var isDirectory: ObjCBool = false
+            guard FileManager.default.fileExists(atPath: url.path, isDirectory: &isDirectory),
+                  !isDirectory.boolValue else {
+                Task { @MainActor in onRejected("仅支持拖入本地文档文件") }
+                return
+            }
             Task { @MainActor in
                 onResolved(url)
             }

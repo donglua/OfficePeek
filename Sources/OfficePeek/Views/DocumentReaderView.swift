@@ -394,9 +394,11 @@ struct DocumentReaderView: View {
             }
         }
         .onDrop(of: [.fileURL], isTargeted: $isDragTargeted) { providers in
-            DropOverlayView.extractFirstFileURL(from: providers) { url in
-                appState.openDocument(at: url)
-            }
+            DropOverlayView.extractFirstFileURL(
+                from: providers,
+                onResolved: { url in appState.openDocument(at: url) },
+                onRejected: { message in appState.showToast(message) }
+            )
         }
         .sheet(isPresented: $appState.showWarningsSheet) {
             warningsDialog
