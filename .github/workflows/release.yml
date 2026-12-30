@@ -9,9 +9,8 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: 'Release version (e.g. 0.9.0 or v0.9.0)'
+        description: 'Release version (e.g. 0.12.0 or v0.12.0)'
         required: true
-        default: '0.9.0'
         type: string
 
 permissions:
@@ -72,9 +71,22 @@ jobs:
 
       - name: Build, Test, and Package OfficePeek.app
         working-directory: OfficePeek
+        env:
+          OFFICEPEEK_VERSION: ${{ steps.version.outputs.version }}
         run: |
           chmod +x scripts/build-app.sh
           ./scripts/build-app.sh
+
+      - name: Verify packaged Info.plist version
+        working-directory: OfficePeek
+        shell: bash
+        run: |
+          set -euo pipefail
+          BUNDLED_VERSION="$(plutil -extract CFBundleShortVersionString raw build/OfficePeek.app/Contents/Info.plist)"
+          if [[ "${BUNDLED_VERSION}" != "${{ steps.version.outputs.version }}" ]]; then
+            echo "::error::Info.plist version ${BUNDLED_VERSION} does not match release version ${{ steps.version.outputs.version }}"
+            exit 1
+          fi
 
       - name: Prepare Release Archive and Checksum
         working-directory: OfficePeek

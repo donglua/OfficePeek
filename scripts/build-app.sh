@@ -48,6 +48,13 @@ rm -rf "${APP_BUNDLE}"
 mkdir -p "${APP_BUNDLE}/Contents/MacOS" "${APP_BUNDLE}/Contents/Resources"
 cp -f "${ROOT_DIR}/.build/release/OfficePeek" "${APP_BUNDLE}/Contents/MacOS/OfficePeek"
 cp -f "${ROOT_DIR}/Resources/Info.plist" "${APP_BUNDLE}/Contents/Info.plist"
+if [[ -n "${OFFICEPEEK_VERSION:-}" ]]; then
+    plutil -replace CFBundleShortVersionString -string "${OFFICEPEEK_VERSION}" "${APP_BUNDLE}/Contents/Info.plist"
+    echo "    Applied OFFICEPEEK_VERSION=${OFFICEPEEK_VERSION} to Info.plist"
+fi
+if [[ -n "${OFFICEPEEK_BUILD_NUMBER:-}" ]]; then
+    plutil -replace CFBundleVersion -string "${OFFICEPEEK_BUILD_NUMBER}" "${APP_BUNDLE}/Contents/Info.plist"
+fi
 if [[ -f "${ROOT_DIR}/Resources/AppIcon.icns" ]]; then
     cp -f "${ROOT_DIR}/Resources/AppIcon.icns" "${APP_BUNDLE}/Contents/Resources/AppIcon.icns"
 fi
