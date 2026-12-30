@@ -34,7 +34,8 @@ private enum MonitoredPresentationEvent: Sendable {
         windowID: ObjectIdentifier?,
         keyCode: UInt16,
         charactersIgnoringModifiers: String?,
-        modifierFlags: NSEvent.ModifierFlags
+        modifierFlags: NSEvent.ModifierFlags,
+        isARepeat: Bool
     )
     case scrollWheel(
         windowID: ObjectIdentifier?,
@@ -49,7 +50,7 @@ private enum MonitoredPresentationEvent: Sendable {
 
     var windowID: ObjectIdentifier? {
         switch self {
-        case .keyDown(let windowID, _, _, _),
+        case .keyDown(let windowID, _, _, _, _),
              .scrollWheel(let windowID, _, _, _, _, _, _),
              .rightMouseDown(let windowID):
             return windowID
@@ -167,7 +168,8 @@ final class PresentationWindowController: NSWindowController, NSWindowDelegate, 
                     windowID: windowID,
                     keyCode: event.keyCode,
                     charactersIgnoringModifiers: event.charactersIgnoringModifiers,
-                    modifierFlags: event.modifierFlags
+                    modifierFlags: event.modifierFlags,
+                    isARepeat: event.isARepeat
                 )
             case .scrollWheel:
                 input = .scrollWheel(
@@ -195,7 +197,7 @@ final class PresentationWindowController: NSWindowController, NSWindowDelegate, 
     private func consume(_ event: MonitoredPresentationEvent) -> Bool {
         guard let window, event.windowID == ObjectIdentifier(window) else { return false }
         switch event {
-        case .keyDown(_, let keyCode, let charactersIgnoringModifiers, let modifierFlags):
+        case .keyDown(_, let keyCode, let charactersIgnoringModifiers, let modifierFlags, let isARepeat):
             guard let command = PresentationKeyMap.command(
                 keyCode: keyCode,
                 charactersIgnoringModifiers: charactersIgnoringModifiers,
@@ -203,6 +205,9 @@ final class PresentationWindowController: NSWindowController, NSWindowDelegate, 
             ) else {
                 return false
             }
+            // 按住方向键 / 空格 / Return 会持续发送 isARepeat 的 keyDown；
+            // 消费这些重复事件但不执行命令，避免一次长按连跳多页。
+            if isARepeat { return true }
             viewModel.handle(command)
             return true
         case .scrollWheel(_, let deltaX, let deltaY, let hasPreciseDeltas, let phase, let momentumPhase, let timestamp):
