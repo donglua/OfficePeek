@@ -14,6 +14,7 @@ public final class PDFReaderController: ObservableObject {
     @Published public private(set) var isLocked: Bool = false
     @Published public private(set) var unlockErrorMessage: String?
     @Published public private(set) var loadErrorMessage: String?
+    @Published public private(set) var isLoading: Bool = false
 
     @Published public var isSearchPresented: Bool = false
     @Published public var searchQuery: String = ""
@@ -25,6 +26,7 @@ public final class PDFReaderController: ObservableObject {
 
     private weak var pdfView: PDFView?
     private var isUpdatingScaleInternally = false
+    private var loadGeneration: UInt = 0
     private let searchDebounce: Duration
     private let maxSearchResults: Int
     private var searchDebounceTask: Task<Void, Never>?
@@ -76,12 +78,23 @@ public final class PDFReaderController: ObservableObject {
         syncPageFromView()
     }
 
-    public func load(url: URL) {
+    /// 异步加载 PDF：`PDFDocument(url:)` 可能在数百页 PDF 或网络卷上阻塞数秒，不能在主 actor 同步执行。
+    public func load(url: URL) async {
         reset()
         let stdURL = url.standardizedFileURL
         fileURL = stdURL
+        let generation = loadGeneration
+        isLoading = true
 
-        guard let doc = PDFDocument(url: stdURL) else {
+        let loaded = await Task.detached(priority: .userInitiated) {
+            PDFDocument(url: stdURL)
+        }.value
+        guard !Task.isCancelled, generation == loadGeneration, fileURL == stdURL else {
+            return
+        }
+        isLoading = false
+
+        guard let doc = loaded else {
             loadErrorMessage = "无法读取 PDF 文件，文件可能已损坏或格式不受支持。"
             return
         }
@@ -106,6 +119,8 @@ public final class PDFReaderController: ObservableObject {
     }
 
     public func reset() {
+        loadGeneration &+= 1
+        isLoading = false
         dismissSearch()
         document = nil
         fileURL = nil
@@ -122,9 +137,13 @@ public final class PDFReaderController: ObservableObject {
     // MARK: - Password Unlock
 
     @discardableResult
-    public func unlock(password: String) -> Bool {
+    public func unlock(password: String) async -> Bool {
         guard let doc = document else { return false }
-        let unlocked = doc.unlock(withPassword: password)
+        let generation = loadGeneration
+        let unlocked = await Task.detached(priority: .userInitiated) {
+            doc.unlock(withPassword: password)
+        }.value
+        guard generation == loadGeneration, document === doc else { return false }
         if unlocked {
             isLocked = false
             unlockErrorMessage = nil
@@ -544,6 +563,7 @@ struct PDFPasswordPromptView: View {
 
     private typealias ViewState = SwiftUI.State
     @ViewState private var password: String = ""
+    @ViewState private var isUnlocking = false
 
     var body: some View {
         VStack(spacing: 16) {
@@ -590,7 +610,7 @@ struct PDFPasswordPromptView: View {
                 }
                 .buttonStyle(.borderedProminent)
                 .keyboardShortcut(.defaultAction)
-                .disabled(password.isEmpty)
+                .disabled(password.isEmpty || isUnlocking)
             }
         }
         .padding(32)
@@ -607,9 +627,15 @@ struct PDFPasswordPromptView: View {
     }
 
     private func submitPassword() {
-        guard !password.isEmpty else { return }
-        if controller.unlock(password: password) {
-            password = ""
+        guard !password.isEmpty, !isUnlocking else { return }
+        let candidate = password
+        isUnlocking = true
+        Task { @MainActor in
+            let unlocked = await controller.unlock(password: candidate)
+            isUnlocking = false
+            if unlocked {
+                password = ""
+            }
         }
     }
 }

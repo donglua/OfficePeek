@@ -87,7 +87,15 @@ struct DocumentReaderView: View {
                         OfficeSheetTabs(controller: controller)
 
                     case .pdfKit:
-                        if pdfController.isLocked {
+                        if pdfController.isLoading {
+                            VStack(spacing: 12) {
+                                ProgressView()
+                                Text("正在读取 PDF…")
+                                    .font(ThemeTypography.bodySecondary)
+                                    .foregroundColor(.secondary)
+                            }
+                            .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        } else if pdfController.isLocked {
                             PDFPasswordPromptView(
                                 fileURL: fileURL,
                                 controller: pdfController,

@@ -168,13 +168,19 @@ public final class AppState: ObservableObject {
             }
         case .pdfKit:
             pageThumbnailCache.clear()
-            pdfController.load(url: stdURL)
             refreshPresentationAvailability()
-            recentStore.recordOpenedNonOffice(
-                url: stdURL,
-                viewerMode: .pdfKit,
-                pageCount: pdfController.pageCount
-            )
+            Task { [weak self] in
+                guard let self else { return }
+                await self.pdfController.load(url: stdURL)
+                guard self.activeFileURL == stdURL,
+                      self.activeRoute?.mode == .pdfKit else { return }
+                self.refreshPresentationAvailability()
+                self.recentStore.recordOpenedNonOffice(
+                    url: stdURL,
+                    viewerMode: .pdfKit,
+                    pageCount: self.pdfController.pageCount
+                )
+            }
         case .quickLook:
             pageThumbnailCache.clear()
             refreshPresentationAvailability()
