@@ -398,42 +398,42 @@ public final class RecentFilesStore: ObservableObject {
         previousCacheURL: URL?,
         renderGate: ThumbnailRenderGate
     ) async -> LoadedThumbnail? {
-        await Task.detached(priority: .utility) {
+        // 这里已经是 nonisolated async 函数，会运行在全局执行器上；
+        // 不再套 Task.detached，取消才能沿外层的 thumbnail task 传进来。
+        guard !Task.isCancelled else { return nil }
+        let path = fileURL.path
+        guard let attrs = try? FileManager.default.attributesOfItem(atPath: path) else {
+            return nil
+        }
+        let fileSize = (attrs[.size] as? NSNumber)?.int64Value ?? 0
+        let modDate = (attrs[.modificationDate] as? Date)?.timeIntervalSince1970 ?? 0
+        let cacheURL = thumbnailCacheFileURL(
+            forPath: path,
+            fileSize: fileSize,
+            modificationTimestamp: modDate,
+            in: cacheDirectory
+        )
+
+        if !forceRefresh, let cached = readCachedCGImage(at: cacheURL) {
+            return LoadedThumbnail(cgImage: cached, cacheURL: cacheURL)
+        }
+
+        let rendered: CGImage? = try? await renderGate.withPermit {
             guard !Task.isCancelled else { return nil }
-            let path = fileURL.path
-            guard let attrs = try? FileManager.default.attributesOfItem(atPath: path) else {
-                return nil
-            }
-            let fileSize = (attrs[.size] as? NSNumber)?.int64Value ?? 0
-            let modDate = (attrs[.modificationDate] as? Date)?.timeIntervalSince1970 ?? 0
-            let cacheURL = thumbnailCacheFileURL(
-                forPath: path,
-                fileSize: fileSize,
-                modificationTimestamp: modDate,
-                in: cacheDirectory
+            return try OfficeThumbnail.renderCGImage(
+                from: fileURL,
+                maxSize: CGSize(width: 360, height: 260)
             )
+        }
+        guard !Task.isCancelled, let cgImage = rendered else {
+            return nil
+        }
 
-            if !forceRefresh, let cached = readCachedCGImage(at: cacheURL) {
-                return LoadedThumbnail(cgImage: cached, cacheURL: cacheURL)
-            }
-
-            let rendered: CGImage? = try? await renderGate.withPermit {
-                guard !Task.isCancelled else { return nil }
-                return try OfficeThumbnail.renderCGImage(
-                    from: fileURL,
-                    maxSize: CGSize(width: 360, height: 260)
-                )
-            }
-            guard !Task.isCancelled, let cgImage = rendered else {
-                return nil
-            }
-
-            if let previousCacheURL, previousCacheURL != cacheURL {
-                try? FileManager.default.removeItem(at: previousCacheURL)
-            }
-            writeCachedCGImage(cgImage, to: cacheURL)
-            return LoadedThumbnail(cgImage: cgImage, cacheURL: cacheURL)
-        }.value
+        if let previousCacheURL, previousCacheURL != cacheURL {
+            try? FileManager.default.removeItem(at: previousCacheURL)
+        }
+        writeCachedCGImage(cgImage, to: cacheURL)
+        return LoadedThumbnail(cgImage: cgImage, cacheURL: cacheURL)
     }
 
     private nonisolated static func thumbnailCacheFileURL(

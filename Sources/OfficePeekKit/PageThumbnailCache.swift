@@ -63,14 +63,12 @@ public final class PageThumbnailCache: ObservableObject {
                 return
             }
             guard !Task.isCancelled else { return }
-            let img = try? await Task.detached(priority: .userInitiated) {
-                try OfficePageRenderer.renderPageImage(
-                    document: doc,
-                    filePath: expectedPath,
-                    pageNumber: pageNumber,
-                    maxSize: maxSize
-                )
-            }.value
+            let img = try? await Self.renderThumbnail(
+                document: doc,
+                filePath: expectedPath,
+                pageNumber: pageNumber,
+                maxSize: maxSize
+            )
             guard !Task.isCancelled,
                   let self,
                   self.currentFilePath == expectedPath,
@@ -81,6 +79,21 @@ public final class PageThumbnailCache: ObservableObject {
         }
         pageTasks[pageNumber] = task
         return task
+    }
+
+    /// nonisolated async 方法会在全局执行器上执行同步的离屏渲染，并继承当前任务取消。
+    private nonisolated static func renderThumbnail(
+        document: OfficeDocument,
+        filePath: String,
+        pageNumber: Int,
+        maxSize: CGSize
+    ) async throws -> NSImage {
+        try OfficePageRenderer.renderPageImage(
+            document: document,
+            filePath: filePath,
+            pageNumber: pageNumber,
+            maxSize: maxSize
+        )
     }
 
     private func sharedDocumentTask(for path: String) -> Task<OfficeDocument, Error> {

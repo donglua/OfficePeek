@@ -47,6 +47,7 @@ public final class PresentationSlideRenderer: ObservableObject {
             entry.task.cancel()
         }
         renderTasks.removeAll()
+        documentTask?.cancel()
         documentTask = nil
     }
 
@@ -96,14 +97,12 @@ public final class PresentationSlideRenderer: ObservableObject {
             }
             guard slide <= document.pages.count else { return }
             do {
-                let image = try await Task.detached(priority: .userInitiated) {
-                    try OfficePageRenderer.renderPageCGImage(
-                        document: document,
-                        filePath: path,
-                        pageNumber: slide,
-                        maxSize: maxSize
-                    )
-                }.value
+                let image = try await Self.renderPage(
+                    document: document,
+                    filePath: path,
+                    pageNumber: slide,
+                    maxSize: maxSize
+                )
                 guard !Task.isCancelled, self.isInWindow(slide) else { return }
                 self.images[slide] = image
             } catch {
@@ -112,6 +111,21 @@ public final class PresentationSlideRenderer: ObservableObject {
             }
         }
         renderTasks[slide] = (id: id, task: task)
+    }
+
+    /// nonisolated async 方法会在全局执行器上执行同步的离屏渲染，并继承当前任务取消。
+    private nonisolated static func renderPage(
+        document: OfficeDocument,
+        filePath: String,
+        pageNumber: Int,
+        maxSize: CGSize
+    ) async throws -> CGImage {
+        try OfficePageRenderer.renderPageCGImage(
+            document: document,
+            filePath: filePath,
+            pageNumber: pageNumber,
+            maxSize: maxSize
+        )
     }
 
     private func sharedDocumentTask(path: String) -> Task<OfficeDocument, Error> {
