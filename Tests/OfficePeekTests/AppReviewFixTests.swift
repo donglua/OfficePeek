@@ -125,6 +125,33 @@ struct AppReviewFixTests {
         #expect(appState.previewController.isSearchPresented == false)
         #expect(appState.previewController.metadata == nil)
     }
+
+    @Test("同一路径再次打开会递增文档序号并清空分页缩略图缓存")
+    func reopeningSamePathRefreshesDocumentState() async throws {
+        let dir = try makeTempDir()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let url = dir.appendingPathComponent("deck.pptx")
+        try TestFixtures.writeMinimalPPTX(to: url, slides: [
+            (backgroundHex: "FF0000", title: "One"),
+            (backgroundHex: "00FF00", title: "Two")
+        ])
+
+        let store = RecentFilesStore(storageURL: dir.appendingPathComponent("recent.json"))
+        let appState = AppState(recentStore: store)
+        appState.openDocument(at: url)
+        let firstController = appState.previewController
+        let firstGeneration = appState.documentGeneration
+
+        let thumbnailTask = appState.pageThumbnailCache.loadPageThumbnail(from: url, pageNumber: 1)
+        await thumbnailTask?.value
+        #expect(appState.pageThumbnailCache.pageImages[1] != nil)
+
+        appState.openDocument(at: url)
+
+        #expect(appState.documentGeneration == firstGeneration + 1)
+        #expect(appState.previewController !== firstController)
+        #expect(appState.pageThumbnailCache.pageImages.isEmpty)
+    }
 }
 
 private struct OfficePeekTestFailure: Error, LocalizedError {

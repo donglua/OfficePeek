@@ -51,6 +51,7 @@ struct DocumentReaderView: View {
                                     appState.handleOfficeLoadFailure(error, for: fileURL)
                                 }
                             )
+                            .id(appState.documentGeneration)
                             .frame(maxWidth: .infinity, maxHeight: .infinity)
 
                             if let hoveredLink = controller.hoveredLink, !hoveredLink.isEmpty {

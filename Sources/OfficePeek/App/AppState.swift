@@ -17,6 +17,8 @@ public final class AppState: ObservableObject {
     @Published public var toastMessage: String?
     @Published public private(set) var isPresenting: Bool = false
     @Published public private(set) var canStartPresentation: Bool = false
+    /// 每次打开文档递增；视图以它为 id，确保同一路径再次打开也会重建并重新加载预览。
+    @Published public private(set) var documentGeneration: UInt = 0
 
     public let recentStore: RecentFilesStore
     @Published public private(set) var previewController = OfficePreviewController()
@@ -146,6 +148,7 @@ public final class AppState: ObservableObject {
             showToast("文件不存在：\(stdURL.lastPathComponent)")
             return
         }
+        documentGeneration &+= 1
         let route = DocumentRouter.route(for: stdURL)
         endPresentation()
         cancelSearchPrewarm()
@@ -162,7 +165,7 @@ public final class AppState: ObservableObject {
 
         switch route.mode {
         case .jzOffice:
-            pageThumbnailCache.reset(for: stdURL)
+            pageThumbnailCache.clear()
             refreshPresentationAvailability()
             Task(priority: .utility) { [weak self] in
                 guard let self else { return }
