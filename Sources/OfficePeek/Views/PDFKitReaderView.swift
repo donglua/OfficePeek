@@ -58,7 +58,9 @@ public final class PDFReaderController: ObservableObject {
     }
 
     public static func clampedZoom(_ zoom: Double) -> Double {
-        max(0.25, min(5.0, zoom))
+        // auto-fit 可能远小于 0.25（A0/海报页）或大于 5（极小页面）；过窄的 clamp
+        // 会把自动适配的显示值改错，并让第一次缩小反而放大页面。
+        max(0.05, min(20.0, zoom))
     }
 
     public static func nextSearchIndex(current: Int, count: Int, forward: Bool) -> Int {

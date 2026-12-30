@@ -161,8 +161,9 @@ struct DocumentRoutingTests {
         #expect(PDFReaderController.clampedPage(4, pageCount: 10) == 4)
         #expect(PDFReaderController.clampedPage(3, pageCount: 0) == 1)
 
-        #expect(PDFReaderController.clampedZoom(0.1) == 0.25)
-        #expect(PDFReaderController.clampedZoom(10.0) == 5.0)
+        #expect(PDFReaderController.clampedZoom(0.01) == 0.05)
+        #expect(PDFReaderController.clampedZoom(50.0) == 20.0)
+        #expect(PDFReaderController.clampedZoom(0.19) == 0.19)
         #expect(PDFReaderController.clampedZoom(1.5) == 1.5)
 
         #expect(PDFReaderController.nextSearchIndex(current: 0, count: 0, forward: true) == 0)
