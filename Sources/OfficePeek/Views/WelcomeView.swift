@@ -57,7 +57,7 @@ struct WelcomeView: View {
                 Text("OfficePeek")
                     .font(ThemeTypography.brandTitle)
 
-                Text("v0.9.0")
+                Text(AppVersion.displayString)
                     .font(ThemeTypography.sidebarBadge)
                     .foregroundColor(.secondary)
                     .padding(.horizontal, 7)
