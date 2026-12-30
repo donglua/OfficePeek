@@ -244,8 +244,13 @@ public final class RecentFilesStore: ObservableObject {
         let filter = selectedFormatFilter
         filteredRecords = records
             .filter { record in
-                if let filter, record.format != filter {
-                    return false
+                if let filter {
+                    // 格式筛选只作用于 JZOfficeKit 解析的文档，分类口径与 recomputeCounts
+                    // 保持一致：PDF 与系统预览记录的 format 只是登记时的兜底值，
+                    // 不能据此混入 DOCX / PPTX / XLSX 的筛选结果。
+                    guard record.effectiveViewerMode == .jzOffice, record.format == filter else {
+                        return false
+                    }
                 }
                 if !query.isEmpty {
                     return record.displayName.localizedCaseInsensitiveContains(query)

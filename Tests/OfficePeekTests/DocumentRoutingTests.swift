@@ -110,6 +110,53 @@ struct DocumentRoutingTests {
         #expect(store.legacyCount == 1)
     }
 
+    @Test("欢迎页格式筛选不混入 PDF 与系统预览记录")
+    @MainActor
+    func welcomeFormatFilterExcludesNonOfficeRecords() throws {
+        let tempDir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("officepeek-filter-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: tempDir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: tempDir) }
+
+        let storageURL = tempDir.appendingPathComponent("recent.json")
+        let store = RecentFilesStore(storageURL: storageURL)
+
+        let pdfURL = tempDir.appendingPathComponent("manual.pdf")
+        let docURL = tempDir.appendingPathComponent("legacy.doc")
+        let pptURL = tempDir.appendingPathComponent("legacy.ppt")
+        try "pdf".write(to: pdfURL, atomically: true, encoding: .utf8)
+        try "doc".write(to: docURL, atomically: true, encoding: .utf8)
+        try "ppt".write(to: pptURL, atomically: true, encoding: .utf8)
+
+        store.recordOpenedNonOffice(url: pdfURL, viewerMode: .pdfKit, pageCount: 5)
+        store.recordOpenedNonOffice(url: docURL, viewerMode: .quickLook, pageCount: 0)
+        store.recordOpenedNonOffice(url: pptURL, viewerMode: .quickLook, pageCount: 0)
+        let officeRecord = RecentFileRecord(
+            path: tempDir.appendingPathComponent("real.docx").path,
+            displayName: "real.docx",
+            format: .docx,
+            pageCount: 2,
+            sheetNames: [],
+            fileSizeBytes: 100,
+            viewerMode: .jzOffice
+        )
+        store.register(record: officeRecord)
+
+        // PDF 与 .doc 登记时的兜底 format 都是 .docx，但 DOCX 筛选只能命中真实 DOCX，
+        // 且筛选结果要与 docxCount 的计数口径一致。
+        store.selectedFormatFilter = .docx
+        #expect(store.filteredRecords.map(\.id) == [officeRecord.id])
+        #expect(store.docxCount == 1)
+
+        // .ppt 登记时的兜底 format 是 .pptx，PPTX 筛选同样不能命中系统预览记录。
+        store.selectedFormatFilter = .pptx
+        #expect(store.filteredRecords.isEmpty)
+        #expect(store.pptxCount == 0)
+
+        store.selectedFormatFilter = nil
+        #expect(store.filteredRecords.count == 4)
+    }
+
     @Test("PDFReaderController 页码、缩放与搜索索引边界逻辑")
     @MainActor
     func pdfControllerPureHelpers() {
