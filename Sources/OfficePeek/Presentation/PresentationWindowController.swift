@@ -29,7 +29,7 @@ final class PresentationWindow: NSWindow {
 }
 
 /// 在 actor 边界前提取 AppKit 事件值，避免将非 Sendable 的 NSEvent 传入 MainActor 闭包。
-private enum MonitoredPresentationEvent: Sendable {
+enum MonitoredPresentationEvent: Sendable {
     case keyDown(
         windowID: ObjectIdentifier?,
         keyCode: UInt16,
@@ -56,6 +56,13 @@ private enum MonitoredPresentationEvent: Sendable {
             return windowID
         }
     }
+}
+
+/// 按键事件在演示窗口内的归类结果（纯值，可在无窗口环境下单测事件路由）。
+enum PresentationKeyDisposition: Equatable {
+    case passThrough
+    case consume
+    case command(PresentationCommand)
 }
 
 /// 无边框全屏演示窗口控制器：覆盖目标屏幕、隐藏 Dock/菜单栏、本地监听键盘/滚动/右键
@@ -193,23 +200,36 @@ final class PresentationWindowController: NSWindowController, NSWindowDelegate, 
         }
     }
 
+    /// 只处理目标演示窗口的按键；重复按键消费但不执行命令，避免长按连跳多页。
+    static func keyDisposition(
+        for event: MonitoredPresentationEvent,
+        targetWindowID: ObjectIdentifier
+    ) -> PresentationKeyDisposition {
+        guard event.windowID == targetWindowID,
+              case .keyDown(_, let keyCode, let charactersIgnoringModifiers, let modifierFlags, let isARepeat) = event
+        else { return .passThrough }
+        guard let command = PresentationKeyMap.command(
+            keyCode: keyCode,
+            charactersIgnoringModifiers: charactersIgnoringModifiers,
+            modifierFlags: modifierFlags
+        ) else { return .passThrough }
+        return isARepeat ? .consume : .command(command)
+    }
+
     /// 返回 true 表示事件已被演示模式消费
     private func consume(_ event: MonitoredPresentationEvent) -> Bool {
         guard let window, event.windowID == ObjectIdentifier(window) else { return false }
         switch event {
-        case .keyDown(_, let keyCode, let charactersIgnoringModifiers, let modifierFlags, let isARepeat):
-            guard let command = PresentationKeyMap.command(
-                keyCode: keyCode,
-                charactersIgnoringModifiers: charactersIgnoringModifiers,
-                modifierFlags: modifierFlags
-            ) else {
+        case .keyDown:
+            switch Self.keyDisposition(for: event, targetWindowID: ObjectIdentifier(window)) {
+            case .passThrough:
                 return false
+            case .consume:
+                return true
+            case .command(let command):
+                viewModel.handle(command)
+                return true
             }
-            // 按住方向键 / 空格 / Return 会持续发送 isARepeat 的 keyDown；
-            // 消费这些重复事件但不执行命令，避免一次长按连跳多页。
-            if isARepeat { return true }
-            viewModel.handle(command)
-            return true
         case .scrollWheel(_, let deltaX, let deltaY, let hasPreciseDeltas, let phase, let momentumPhase, let timestamp):
             if let command = scrollAccumulator.consume(
                 deltaX: deltaX,
