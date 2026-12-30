@@ -11,23 +11,38 @@ if [[ "${CI:-}" == "true" && -z "${OFFICEPEEK_BUILD_LOG:-}" ]]; then
 fi
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-if [[ -d "${ROOT_DIR}/../JZOfficeKit" ]]; then
-    JZ_OFFICE_ROOT="$(cd "${ROOT_DIR}/../JZOfficeKit" && pwd)"
-elif [[ -d "${ROOT_DIR}/../JZOfficeAndroid" ]]; then
-    JZ_OFFICE_ROOT="$(cd "${ROOT_DIR}/../JZOfficeAndroid" && pwd)"
-elif [[ -d "${ROOT_DIR}/../JZOfficeViewer" ]]; then
-    JZ_OFFICE_ROOT="$(cd "${ROOT_DIR}/../JZOfficeViewer" && pwd)"
-else
-    echo "::error::JZOfficeKit not found at ${ROOT_DIR}/../JZOfficeKit, ${ROOT_DIR}/../JZOfficeAndroid, or ${ROOT_DIR}/../JZOfficeViewer"
+# Package.swift hard-codes ../JZOfficeKit/viewer-macos; keep the build script in sync
+# instead of accepting other sibling names that SwiftPM cannot resolve.
+JZ_OFFICE_ROOT="${ROOT_DIR}/../JZOfficeKit"
+if [[ ! -d "${JZ_OFFICE_ROOT}/viewer-macos" ]]; then
+    echo "::error::JZOfficeKit not found at ${JZ_OFFICE_ROOT}; Package.swift depends on ../JZOfficeKit/viewer-macos"
     exit 1
 fi
+JZ_OFFICE_ROOT="$(cd "${JZ_OFFICE_ROOT}" && pwd)"
 APP_BUNDLE="${ROOT_DIR}/build/OfficePeek.app"
 APP_ZIP="${ROOT_DIR}/build/OfficePeek.app.zip"
 
-if [[ ! -d "${JZ_OFFICE_ROOT}/viewer-macos/libs/CJZOffice.xcframework" ]]; then
+SDK_DIR="${JZ_OFFICE_ROOT}/viewer-macos/libs/CJZOffice.xcframework"
+SDK_REV_FILE="${JZ_OFFICE_ROOT}/viewer-macos/libs/.officepeek-sdk-rev"
+CURRENT_SDK_REV="$(git -C "${JZ_OFFICE_ROOT}" rev-parse HEAD 2>/dev/null || echo unknown)"
+SDK_NEEDS_BUILD=0
+if [[ ! -d "${SDK_DIR}" ]]; then
+    SDK_NEEDS_BUILD=1
+elif [[ "${CURRENT_SDK_REV}" != "unknown" ]]; then
+    if [[ ! -f "${SDK_REV_FILE}" ]]; then
+        # 首次启用版本标记的旧 xcframework 无法确认来源，宁可重建一次。
+        echo "==> CJZOffice.xcframework has no revision marker; rebuilding for ${CURRENT_SDK_REV}..."
+        SDK_NEEDS_BUILD=1
+    elif [[ "$(cat "${SDK_REV_FILE}")" != "${CURRENT_SDK_REV}" ]]; then
+        echo "==> CJZOffice.xcframework was built for another JZOfficeKit revision; rebuilding for ${CURRENT_SDK_REV}..."
+        SDK_NEEDS_BUILD=1
+    fi
+fi
+if [[ "${SDK_NEEDS_BUILD}" -eq 1 ]]; then
     echo "==> [0/3] Building CJZOffice.xcframework in JZOfficeKit..."
     # JZOfficeKit ships this script without the executable bit (100644); invoke via bash.
     bash "${JZ_OFFICE_ROOT}/scripts/build-macos.sh"
+    printf '%s\n' "${CURRENT_SDK_REV}" > "${SDK_REV_FILE}"
 fi
 
 echo "==> [1/3] Running OfficePeek unit tests..."
