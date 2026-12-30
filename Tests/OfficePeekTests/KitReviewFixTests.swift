@@ -134,6 +134,32 @@ struct KitReviewFixTests {
         #expect(cache.pageImages.count < 26)
     }
 
+    @Test("内存缩略图数量超过记录上限两倍时会淘汰最旧记录")
+    func inMemoryThumbnailsAreCapped() async throws {
+        let dir = try makeTempDir()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let store = RecentFilesStore(
+            storageURL: dir.appendingPathComponent("recent.json"),
+            maxRecords: 2
+        )
+        var opened: [RecentFileRecord] = []
+        for index in 0..<5 {
+            let url = dir.appendingPathComponent("pinned-\(index).pptx")
+            try TestFixtures.writeMinimalPPTX(to: url, slides: [
+                (backgroundHex: "FF0000", title: "Slide")
+            ])
+            let record = try #require(await store.recordOpened(url: url))
+            opened.append(record)
+            store.togglePin(for: record.id)
+        }
+
+        let limit = 2 * 2
+        #expect(store.records.count == 5)
+        #expect(store.thumbnails.count <= limit)
+        #expect(store.thumbnails.count == limit)
+        #expect(Set(store.thumbnails.keys).isSubset(of: Set(store.records.map(\.id))))
+    }
+
     @Test("PNG 导出拒绝非有限或超过像素上限的 maxSize")
     func exportRejectsInvalidMaxSizes() throws {
         let dir = try makeTempDir()

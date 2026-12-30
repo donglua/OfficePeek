@@ -404,6 +404,7 @@ public final class RecentFilesStore: ObservableObject {
                 cgImage: loaded.cgImage,
                 size: NSSize(width: loaded.cgImage.width, height: loaded.cgImage.height)
             )
+            self.trimInMemoryThumbnails()
         }
 
         thumbnailTasks[recordID] = (token: token, task: task)
@@ -568,6 +569,23 @@ public final class RecentFilesStore: ObservableObject {
         let keptIDs = Set(records.map(\.id))
         for id in previousIDs.subtracting(keptIDs) {
             discardRecordArtifacts(for: id)
+        }
+    }
+
+    /// 内存里的 NSImage 也设独立上限（最近记录上限的两倍），超出时优先淘汰较旧记录；
+    /// 记录被删除/淘汰后残留的 thumbnails 条目同样在此清掉。
+    private func trimInMemoryThumbnails() {
+        let allowedIDs = Set(records.map(\.id))
+        for id in thumbnails.keys where !allowedIDs.contains(id) {
+            thumbnails.removeValue(forKey: id)
+        }
+        let limit = max(maxRecords * 2, 1)
+        guard thumbnails.count > limit else { return }
+        let keepIDs = Set(
+            records.sorted { $0.lastOpenedAt > $1.lastOpenedAt }.prefix(limit).map(\.id)
+        )
+        for id in thumbnails.keys where !keepIDs.contains(id) {
+            thumbnails.removeValue(forKey: id)
         }
     }
 
