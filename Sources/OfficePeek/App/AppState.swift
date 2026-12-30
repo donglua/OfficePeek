@@ -167,12 +167,14 @@ public final class AppState: ObservableObject {
         case .jzOffice:
             pageThumbnailCache.clear()
             refreshPresentationAvailability()
+            let generation = documentGeneration
             Task(priority: .utility) { [weak self] in
                 guard let self else { return }
                 let recorded = await self.recentStore.recordOpened(url: stdURL)
                 if recorded == nil {
                     await MainActor.run {
                         guard self.activeFileURL == stdURL,
+                              self.documentGeneration == generation,
                               self.activeRoute?.mode == .jzOffice else {
                             return
                         }
@@ -186,10 +188,12 @@ public final class AppState: ObservableObject {
         case .pdfKit:
             pageThumbnailCache.clear()
             refreshPresentationAvailability()
+            let generation = documentGeneration
             Task { [weak self] in
                 guard let self else { return }
                 await self.pdfController.load(url: stdURL)
-                guard self.activeFileURL == stdURL,
+                guard self.documentGeneration == generation,
+                      self.activeFileURL == stdURL,
                       self.activeRoute?.mode == .pdfKit else { return }
                 self.refreshPresentationAvailability()
                 self.recentStore.recordOpenedNonOffice(
