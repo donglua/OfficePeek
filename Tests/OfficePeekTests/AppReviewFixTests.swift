@@ -218,12 +218,23 @@ struct AppReviewFixTests {
             DocumentLaunchPolicy.documentURL(fromCommandLineArgument: docx.path)
                 == DocumentRouter.canonicalFileURL(for: docx)
         )
+        #expect(
+            DocumentLaunchPolicy.documentURL(fromCommandLineArgument: docx.absoluteString)
+                == DocumentRouter.canonicalFileURL(for: docx)
+        )
         #expect(DocumentLaunchPolicy.documentURL(fromCommandLineArgument: legacy.path) != nil)
-        #expect(DocumentLaunchPolicy.documentURL(fromCommandLineArgument: unsupported.path) == nil)
+        // 不支持的扩展名仍允许进入 QuickLook 降级，与拖放入口保持一致。
+        #expect(DocumentLaunchPolicy.documentURL(fromCommandLineArgument: unsupported.path) != nil)
         #expect(DocumentLaunchPolicy.documentURL(fromCommandLineArgument: dir.path) == nil)
         #expect(DocumentLaunchPolicy.documentURL(fromCommandLineArgument: "-NSDocumentRevisionsDebugMode") == nil)
         #expect(DocumentLaunchPolicy.documentURL(fromCommandLineArgument: "YES") == nil)
         #expect(DocumentLaunchPolicy.documentURL(fromCommandLineArgument: dir.appendingPathComponent("missing.docx").path) == nil)
+
+        let noExtension = dir.appendingPathComponent("just-a-file")
+        try Data("x".utf8).write(to: noExtension)
+        #expect(DocumentLaunchPolicy.documentURL(fromCommandLineArgument: noExtension.path) == nil)
+        #expect(DocumentLaunchPolicy.isOpenableDocument(unsupported) == true)
+        #expect(DocumentLaunchPolicy.isOpenableDocument(dir) == false)
     }
 }
 

@@ -2,27 +2,28 @@ import SwiftUI
 import AppKit
 import OfficePeekKit
 
-/// CLI 启动参数与文档扩展名的判定：只接受「存在的受支持文档」，避免把 `-NS... YES` 这类
-/// 选项值或目录误当成待打开文件。
+/// CLI 启动参数与拖放入口的统一文件判定：接受「存在、非目录、带扩展名的本地文件」。
+/// 不支持的扩展名仍走 QuickLook 降级，所以这里不按 DocumentRouter 的受支持白名单过滤，
+/// 只排除选项值、目录与无扩展名的杂项文件。
 enum DocumentLaunchPolicy {
     static func documentURL(fromCommandLineArgument arg: String) -> URL? {
         guard !arg.hasPrefix("-") else { return nil }
-        let url = URL(fileURLWithPath: arg)
-        guard url.isFileURL else { return nil }
-        var isDirectory: ObjCBool = false
-        guard FileManager.default.fileExists(atPath: url.path, isDirectory: &isDirectory),
-              !isDirectory.boolValue else { return nil }
-        guard isSupportedDocument(url) else { return nil }
+        let url: URL
+        if let candidate = URL(string: arg), candidate.isFileURL {
+            url = candidate
+        } else {
+            url = URL(fileURLWithPath: arg)
+        }
+        guard isOpenableDocument(url) else { return nil }
         return DocumentRouter.canonicalFileURL(for: url)
     }
 
-    static func isSupportedDocument(_ url: URL) -> Bool {
-        switch DocumentRouter.route(for: url).fallbackReason {
-        case .unsupportedFormat:
-            return false
-        case .legacyFormat, .parseFailed, nil:
-            return true
-        }
+    static func isOpenableDocument(_ url: URL) -> Bool {
+        guard url.isFileURL else { return false }
+        var isDirectory: ObjCBool = false
+        guard FileManager.default.fileExists(atPath: url.path, isDirectory: &isDirectory),
+              !isDirectory.boolValue else { return false }
+        return !url.pathExtension.isEmpty
     }
 }
 

@@ -89,13 +89,7 @@ struct DropOverlayView: View {
             } else {
                 targetURL = nil
             }
-            guard let url = targetURL, url.isFileURL else {
-                Task { @MainActor in onRejected("仅支持拖入本地文档文件") }
-                return
-            }
-            var isDirectory: ObjCBool = false
-            guard FileManager.default.fileExists(atPath: url.path, isDirectory: &isDirectory),
-                  !isDirectory.boolValue else {
+            guard let url = targetURL, DocumentLaunchPolicy.isOpenableDocument(url) else {
                 Task { @MainActor in onRejected("仅支持拖入本地文档文件") }
                 return
             }
