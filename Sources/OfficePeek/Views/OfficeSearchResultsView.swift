@@ -46,6 +46,13 @@ struct OfficeSearchResultsView: View {
                         proxy.scrollTo(newIndex, anchor: .center)
                     }
                 }
+                .onChange(of: controller.searchQuery) { _, _ in
+                    // 新查询会把 currentMatchIndex 重置为 0；若本来就是 0 则 index onChange 不触发，
+                    // 这里显式滚回结果列表顶部，避免停留在上一轮查询的滚动位置。
+                    withAnimation(.easeInOut(duration: 0.15)) {
+                        proxy.scrollTo(0, anchor: .top)
+                    }
+                }
             }
         }
         .frame(width: 320)
