@@ -334,7 +334,9 @@ public final class RecentFilesStore: ObservableObject {
         guard let meta = try? await OfficeMetadata.readAsync(from: stdURL) else { return nil }
         let size = Self.fileSize(atPath: stdURL.path)
         let item = commitOpenedRecord(url: stdURL, meta: meta, size: size, now: now)
-        await loadThumbnailIfNeeded(for: item, forceRefresh: true)
+        if records.contains(where: { $0.id == item.id }) {
+            await loadThumbnailIfNeeded(for: item, forceRefresh: true)
+        }
         return item
     }
 
@@ -546,10 +548,11 @@ public final class RecentFilesStore: ObservableObject {
         let previousIDs = Set(records.map(\.id))
         records.removeAll { $0.path == item.path }
         records.insert(item, at: 0)
-        if records.count > maxRecords {
-            let pinned = records.filter(\.isPinned)
-            let unpinned = records.filter { !$0.isPinned }
-            records = Array((pinned + unpinned).prefix(maxRecords))
+        let pinned = records.filter(\.isPinned)
+        let unpinned = records.filter { !$0.isPinned }
+        // 置顶记录不占 maxRecords 的普通记录名额，否则置顶占满后新打开的文档会被直接挤掉。
+        if unpinned.count > maxRecords {
+            records = pinned + Array(unpinned.prefix(maxRecords))
         }
         let keptIDs = Set(records.map(\.id))
         for id in previousIDs.subtracting(keptIDs) {

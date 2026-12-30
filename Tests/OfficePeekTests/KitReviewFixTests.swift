@@ -229,4 +229,42 @@ struct KitReviewFixTests {
                 == "not-json"
         )
     }
+
+    @Test("置顶记录不占用普通记录名额，新打开文档仍保留")
+    func pinnedRecordsDoNotCrowdOutNewDocument() async throws {
+        let dir = try makeTempDir()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let store = RecentFilesStore(
+            storageURL: dir.appendingPathComponent("recent.json"),
+            maxRecords: 2
+        )
+        var urls: [URL] = []
+        for index in 0..<5 {
+            let url = dir.appendingPathComponent("deck-\(index).pptx")
+            try TestFixtures.writeMinimalPPTX(to: url, slides: [
+                (backgroundHex: "FF0000", title: "Slide")
+            ])
+            urls.append(url)
+        }
+
+        let first = try #require(await store.recordOpened(url: urls[0]))
+        let second = try #require(await store.recordOpened(url: urls[1]))
+        store.togglePin(for: first.id)
+        store.togglePin(for: second.id)
+        let third = try #require(await store.recordOpened(url: urls[2]))
+
+        // 两条置顶占满后，新打开的第三条仍应保留，而不是被 maxRecords=2 截断。
+        #expect(store.records.contains(where: { $0.id == third.id }))
+        #expect(store.records.count == 3)
+        #expect(store.thumbnails[third.id] != nil)
+
+        // 普通记录仍受 maxRecords 约束：再打开两条后最旧的普通记录被淘汰并清理缩略图。
+        let fourth = try #require(await store.recordOpened(url: urls[3]))
+        let fifth = try #require(await store.recordOpened(url: urls[4]))
+        #expect(store.records.contains(where: { $0.id == fifth.id }))
+        #expect(store.records.contains(where: { $0.id == fourth.id }))
+        #expect(!store.records.contains(where: { $0.id == third.id }))
+        #expect(store.records.count == 4)
+        #expect(store.thumbnails[third.id] == nil)
+    }
 }
