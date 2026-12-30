@@ -42,10 +42,6 @@ public enum DocumentRouter {
     public static let pdfExtensions: Set<String> = ["pdf"]
     public static let legacyOfficeExtensions: Set<String> = ["doc", "xls", "ppt"]
 
-    public static var supportedExtensions: Set<String> {
-        jzOfficeExtensions.union(pdfExtensions).union(legacyOfficeExtensions)
-    }
-
     /// 供 NSOpenPanel 使用的统一允许类型列表
     public static var allowedContentTypes: [UTType] {
         [
@@ -59,10 +55,6 @@ public enum DocumentRouter {
             UTType(filenameExtension: "xls"),
             UTType(filenameExtension: "ppt")
         ].compactMap { $0 }
-    }
-
-    public static func isSupportedExtension(_ ext: String) -> Bool {
-        supportedExtensions.contains(ext.lowercased())
     }
 
     /// 根据文件扩展名决定主预览引擎

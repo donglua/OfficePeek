@@ -13,7 +13,6 @@ public enum PresentationCommand: Equatable, Sendable {
     case previous
     case first
     case last
-    case goTo(Int)
     case digit(Int)
     case commitJump
     case cancel
@@ -89,7 +88,7 @@ public struct PresentationSession: Equatable, Sendable {
             isLaserEnabled.toggle()
             return .none
 
-        case .next, .previous, .first, .last, .goTo:
+        case .next, .previous, .first, .last:
             jumpBuffer = ""
             if blankMode != .none {
                 blankMode = .none
@@ -110,8 +109,6 @@ public struct PresentationSession: Equatable, Sendable {
             currentSlide = 1
         case .last:
             currentSlide = slideCount
-        case .goTo(let target):
-            currentSlide = min(max(1, target), slideCount)
         default:
             break
         }

@@ -283,14 +283,6 @@ public final class RecentFilesStore: ObservableObject {
         saveToDisk()
     }
 
-    /// 同步登记打开的文档并提取元数据（便于测试与即时刷新）
-    @discardableResult
-    public func recordOpenedSync(url: URL, now: Date = Date()) throws -> RecentFileRecord {
-        let stdURL = url.standardizedFileURL
-        let meta = try OfficeMetadata.read(from: stdURL)
-        return commitOpenedRecord(url: stdURL, meta: meta, size: Self.fileSize(atPath: stdURL.path), now: now)
-    }
-
     /// 登记 PDF 或 QuickLook 系统预览文件（不调用 JZOfficeKit 解析，保持旧版 JSON 兼容）
     @discardableResult
     public func recordOpenedNonOffice(
@@ -338,15 +330,6 @@ public final class RecentFilesStore: ObservableObject {
             await loadThumbnailIfNeeded(for: item, forceRefresh: true)
         }
         return item
-    }
-
-    /// 批量预热当前列表中所有记录的缩略图（受并发上限与磁盘缓存约束）
-    public func refreshThumbnails() {
-        for item in records {
-            Task(priority: .utility) { [weak self] in
-                await self?.loadThumbnailIfNeeded(for: item)
-            }
-        }
     }
 
     public func loadThumbnailIfNeeded(for record: RecentFileRecord, forceRefresh: Bool = false) async {

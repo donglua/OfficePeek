@@ -22,12 +22,6 @@ struct PresentationSessionTests {
         #expect(session.currentSlide == 1)
         session.apply(.last)
         #expect(session.currentSlide == 3)
-        session.apply(.goTo(2))
-        #expect(session.currentSlide == 2)
-        session.apply(.goTo(99))
-        #expect(session.currentSlide == 3)
-        session.apply(.goTo(0))
-        #expect(session.currentSlide == 1)
 
         let empty = PresentationSession(slideCount: 0, startSlide: 0)
         #expect(empty.slideCount == 1)

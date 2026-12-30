@@ -53,11 +53,6 @@ struct DocumentRoutingTests {
         #expect(DocumentRouter.badgeLabel(for: base.appendingPathComponent("a.docx")) == "DOCX")
         #expect(DocumentRouter.badgeLabel(for: base.appendingPathComponent("a")) == "QL")
 
-        #expect(DocumentRouter.isSupportedExtension("pdf"))
-        #expect(DocumentRouter.isSupportedExtension("doc"))
-        #expect(DocumentRouter.isSupportedExtension("xls"))
-        #expect(DocumentRouter.isSupportedExtension("ppt"))
-        #expect(!DocumentRouter.isSupportedExtension("rtf"))
         #expect(!DocumentRouter.allowedContentTypes.isEmpty)
     }
 
