@@ -75,9 +75,9 @@ if command -v strip >/dev/null 2>&1; then
     strip -x "${APP_BUNDLE}/Contents/MacOS/OfficePeek" >/dev/null 2>&1 || true
 fi
 
-if command -v codesign >/dev/null 2>&1; then
-    codesign --force --deep --sign - "${APP_BUNDLE}" >/dev/null 2>&1 || true
-fi
+echo "==> Signing ad-hoc and verifying..."
+codesign --force --sign - "${APP_BUNDLE}"
+codesign --verify --deep --strict --verbose=2 "${APP_BUNDLE}"
 
 (
     cd "${ROOT_DIR}/build"
