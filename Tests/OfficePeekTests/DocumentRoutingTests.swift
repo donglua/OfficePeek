@@ -169,4 +169,29 @@ struct DocumentRoutingTests {
         #expect(PDFReaderController.nextSearchIndex(current: 0, count: 3, forward: false) == 2)
         #expect(PDFReaderController.nextSearchIndex(current: 1, count: 3, forward: false) == 0)
     }
+
+    @Test("规范 URL 会解析符号链接，同一文件的别名只产生一条最近记录")
+    @MainActor
+    func canonicalURLResolvesSymlinkAliases() throws {
+        let dir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("officepeek-symlink-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+
+        let realURL = dir.appendingPathComponent("manual.pdf")
+        try Data("pdf".utf8).write(to: realURL)
+        let linkURL = dir.appendingPathComponent("alias.pdf")
+        try FileManager.default.createSymbolicLink(at: linkURL, withDestinationURL: realURL)
+
+        #expect(DocumentRouter.canonicalFileURL(for: linkURL) == DocumentRouter.canonicalFileURL(for: realURL))
+        #expect(
+            DocumentRouter.canonicalFileURL(for: dir.appendingPathComponent("sub/../manual.pdf"))
+                == DocumentRouter.canonicalFileURL(for: realURL)
+        )
+
+        let store = RecentFilesStore(storageURL: dir.appendingPathComponent("recent.json"))
+        store.recordOpenedNonOffice(url: realURL, viewerMode: .pdfKit, pageCount: 1)
+        store.recordOpenedNonOffice(url: linkURL, viewerMode: .pdfKit, pageCount: 1)
+        #expect(store.records.count == 1)
+    }
 }

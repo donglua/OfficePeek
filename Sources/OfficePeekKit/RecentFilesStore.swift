@@ -291,7 +291,7 @@ public final class RecentFilesStore: ObservableObject {
         pageCount: Int = 0,
         now: Date = Date()
     ) -> RecentFileRecord {
-        let stdURL = url.standardizedFileURL
+        let stdURL = DocumentRouter.canonicalFileURL(for: url)
         let path = stdURL.path
         let existingPin = records.first(where: { $0.path == path })?.isPinned ?? false
         let fallbackFormat: OfficeKind
@@ -322,7 +322,7 @@ public final class RecentFilesStore: ObservableObject {
     /// 异步读取轻量元数据并登记打开的文档，同时生成或刷新首页缩略图
     @discardableResult
     public func recordOpened(url: URL, now: Date = Date()) async -> RecentFileRecord? {
-        let stdURL = url.standardizedFileURL
+        let stdURL = DocumentRouter.canonicalFileURL(for: url)
         guard let meta = try? await OfficeMetadata.readAsync(from: stdURL) else { return nil }
         let size = Self.fileSize(atPath: stdURL.path)
         let item = commitOpenedRecord(url: stdURL, meta: meta, size: size, now: now)

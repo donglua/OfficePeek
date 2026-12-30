@@ -18,7 +18,7 @@ public final class PageThumbnailCache: ObservableObject {
     public init() {}
 
     public func reset(for url: URL) {
-        let stdPath = url.standardizedFileURL.path
+        let stdPath = DocumentRouter.canonicalFileURL(for: url).path
         if currentFilePath != stdPath {
             clear(forPath: stdPath)
         }
@@ -46,7 +46,7 @@ public final class PageThumbnailCache: ObservableObject {
         pageNumber: Int,
         maxSize: CGSize = CGSize(width: 220, height: 140)
     ) -> Task<Void, Never>? {
-        let stdURL = url.standardizedFileURL
+        let stdURL = DocumentRouter.canonicalFileURL(for: url)
         reset(for: stdURL)
         if pageImages[pageNumber] != nil { return nil }
         if let existing = pageTasks[pageNumber] { return existing.task }

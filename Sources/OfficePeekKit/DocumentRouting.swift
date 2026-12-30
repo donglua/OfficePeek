@@ -38,6 +38,12 @@ public struct DocumentRoute: Equatable, Sendable {
 
 /// 统一文档类型路由器（不依赖第三方库，仅使用系统 Foundation / UniformTypeIdentifiers）
 public enum DocumentRouter {
+    /// 文档身份使用的规范化 URL：解析符号链接并去除 `.`/`..`，避免 `/tmp/x` 与
+    /// `/private/tmp/x` 被当成两个不同文件（最近记录 id、缩略图缓存 key 都依赖它）。
+    public static func canonicalFileURL(for url: URL) -> URL {
+        url.resolvingSymlinksInPath().standardizedFileURL
+    }
+
     public static let jzOfficeExtensions: Set<String> = ["docx", "xlsx", "pptx", "csv", "tsv"]
     public static let pdfExtensions: Set<String> = ["pdf"]
     public static let legacyOfficeExtensions: Set<String> = ["doc", "xls", "ppt"]

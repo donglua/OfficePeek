@@ -19,7 +19,7 @@ public final class PresentationSlideRenderer: ObservableObject {
     private var renderTasks: [Int: (id: UUID, task: Task<Void, Never>)] = [:]
 
     public init(fileURL: URL, targetPixelSize: CGSize, retainRadius: Int = 2) {
-        self.fileURL = fileURL.standardizedFileURL
+        self.fileURL = DocumentRouter.canonicalFileURL(for: fileURL)
         self.targetPixelSize = targetPixelSize
         self.retainRadius = max(1, retainRadius)
     }

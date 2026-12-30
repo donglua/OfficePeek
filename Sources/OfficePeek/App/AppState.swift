@@ -143,7 +143,7 @@ public final class AppState: ObservableObject {
     }
 
     public func openDocument(at url: URL) {
-        let stdURL = url.standardizedFileURL
+        let stdURL = DocumentRouter.canonicalFileURL(for: url)
         guard FileManager.default.fileExists(atPath: stdURL.path) else {
             showToast("文件不存在：\(stdURL.lastPathComponent)")
             return
@@ -211,8 +211,8 @@ public final class AppState: ObservableObject {
 
     /// OfficePreviewView 完整解析失败时调用：与 metadata 读取失败一样切换到 QuickLook 降级。
     public func handleOfficeLoadFailure(_ error: Error, for url: URL) {
-        let stdURL = url.standardizedFileURL
-        guard activeFileURL?.standardizedFileURL == stdURL,
+        let stdURL = DocumentRouter.canonicalFileURL(for: url)
+        guard activeFileURL.map(DocumentRouter.canonicalFileURL(for:)) == stdURL,
               activeRoute?.mode == .jzOffice else { return }
         fallbackToQuickLook(
             for: stdURL,
@@ -222,8 +222,8 @@ public final class AppState: ObservableObject {
 
     /// JZOfficeKit 解析失败时切换为 QuickLook 系统预览降级模式
     public func fallbackToQuickLook(for url: URL, message: String) {
-        let stdURL = url.standardizedFileURL
-        guard activeFileURL?.standardizedFileURL == stdURL,
+        let stdURL = DocumentRouter.canonicalFileURL(for: url)
+        guard activeFileURL.map(DocumentRouter.canonicalFileURL(for:)) == stdURL,
               activeRoute?.mode == .jzOffice else { return }
         cancelSearchPrewarm()
         pageThumbnailCache.clear()
@@ -258,7 +258,7 @@ public final class AppState: ObservableObject {
             pdfController.presentSearch()
         case .jzOffice:
             previewController.presentSearch()
-            guard let path = activeFileURL?.standardizedFileURL.path,
+            guard let path = activeFileURL.map({ DocumentRouter.canonicalFileURL(for: $0).path }),
                   prewarmedSearchPath != path,
                   prewarmingSearchPath != path else {
                 return
@@ -272,7 +272,7 @@ public final class AppState: ObservableObject {
                     self.prewarmingSearchPath = nil
                 }
                 guard !Task.isCancelled,
-                      self.activeFileURL?.standardizedFileURL.path == path else {
+                      self.activeFileURL.map({ DocumentRouter.canonicalFileURL(for: $0).path }) == path else {
                     return
                 }
                 self.prewarmedSearchPath = path
@@ -370,7 +370,7 @@ public final class AppState: ObservableObject {
         }
         previewController.dismissSearch()
         let request = PresentationLaunchRequest(
-            fileURL: url.standardizedFileURL,
+            fileURL: DocumentRouter.canonicalFileURL(for: url),
             slideCount: slideCount,
             startSlide: start.startSlide(currentPage: previewController.currentPage, slideCount: slideCount),
             screen: screen ?? NSScreen.main,

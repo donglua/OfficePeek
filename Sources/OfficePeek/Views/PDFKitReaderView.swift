@@ -81,7 +81,7 @@ public final class PDFReaderController: ObservableObject {
     /// 异步加载 PDF：`PDFDocument(url:)` 可能在数百页 PDF 或网络卷上阻塞数秒，不能在主 actor 同步执行。
     public func load(url: URL) async {
         reset()
-        let stdURL = url.standardizedFileURL
+        let stdURL = DocumentRouter.canonicalFileURL(for: url)
         fileURL = stdURL
         let generation = loadGeneration
         isLoading = true

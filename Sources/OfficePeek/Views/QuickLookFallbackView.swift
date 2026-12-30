@@ -20,7 +20,7 @@ struct QuickLookPreviewRepresentable: NSViewRepresentable {
 
     func updateNSView(_ nsView: NSView, context: Context) {
         guard let previewView = nsView as? QLPreviewView else { return }
-        if previewView.previewItem?.previewItemURL?.standardizedFileURL != fileURL.standardizedFileURL {
+        if previewView.previewItem?.previewItemURL.map(DocumentRouter.canonicalFileURL(for:)) != DocumentRouter.canonicalFileURL(for: fileURL) {
             previewView.previewItem = fileURL as NSURL
         }
     }
