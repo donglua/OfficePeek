@@ -31,8 +31,16 @@ public enum OfficePageRenderer {
         pageNumber: Int,
         maxSize: CGSize
     ) throws -> CGImage {
-        guard maxSize.width > 0 && maxSize.height > 0 else {
+        guard maxSize.width.isFinite,
+              maxSize.height.isFinite,
+              maxSize.width > 0,
+              maxSize.height > 0 else {
             throw OfficeError.invalidArguments("Target maxSize must be positive, got \(maxSize.width)x\(maxSize.height)")
+        }
+        guard maxSize.width * maxSize.height <= 16_000_000 else {
+            throw OfficeError.invalidArguments(
+                "Target maxSize exceeds the 16M pixel export limit, got \(maxSize.width)x\(maxSize.height)"
+            )
         }
         guard pageNumber >= 1 else {
             throw OfficeError.invalidArguments("pageNumber must be >= 1, got \(pageNumber)")
@@ -78,8 +86,11 @@ public enum OfficePageRenderer {
             pageNumber: pageNumber,
             maxSize: maxSize
         )
+        let tempURL = destinationURL
+            .deletingLastPathComponent()
+            .appendingPathComponent(".\(destinationURL.lastPathComponent).tmp-\(UUID().uuidString)")
         guard let dest = CGImageDestinationCreateWithURL(
-            destinationURL as CFURL,
+            tempURL as CFURL,
             UTType.png.identifier as CFString,
             1,
             nil
@@ -88,7 +99,16 @@ public enum OfficePageRenderer {
         }
         CGImageDestinationAddImage(dest, cgImage, nil)
         guard CGImageDestinationFinalize(dest) else {
+            try? FileManager.default.removeItem(at: tempURL)
             throw OfficeError.renderFailed("Failed to finalize PNG write at \(destinationURL.path)")
+        }
+        do {
+            _ = try FileManager.default.replaceItemAt(destinationURL, withItemAt: tempURL)
+        } catch {
+            try? FileManager.default.removeItem(at: tempURL)
+            throw OfficeError.renderFailed(
+                "Failed to replace PNG destination at \(destinationURL.path): \(error.localizedDescription)"
+            )
         }
     }
 

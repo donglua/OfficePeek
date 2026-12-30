@@ -1,4 +1,5 @@
 import Foundation
+import JZOffice
 import Testing
 @testable import OfficePeek
 @testable import OfficePeekKit
@@ -130,5 +131,54 @@ struct KitReviewFixTests {
 
         #expect(cache.pageImages.count == PageThumbnailCache.maxRetainedPageImages)
         #expect(cache.pageImages.count < 26)
+    }
+
+    @Test("PNG 导出拒绝非有限或超过像素上限的 maxSize")
+    func exportRejectsInvalidMaxSizes() throws {
+        let dir = try makeTempDir()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let url = dir.appendingPathComponent("deck.pptx")
+        try TestFixtures.writeMinimalPPTX(to: url, slides: [(backgroundHex: "FF0000", title: "One")])
+        let document = try NativeCore.parseDocument(at: url.path)
+
+        for maxSize in [
+            CGSize(width: CGFloat.infinity, height: 100),
+            CGSize(width: 0, height: 100),
+            CGSize(width: 10_000, height: 10_000)
+        ] {
+            var rejected = false
+            do {
+                _ = try OfficePageRenderer.renderPageCGImage(
+                    document: document,
+                    filePath: url.path,
+                    pageNumber: 1,
+                    maxSize: maxSize
+                )
+            } catch {
+                rejected = true
+            }
+            #expect(rejected)
+        }
+    }
+
+    @Test("PNG 导出可以原子覆盖已有目标文件")
+    func exportPNGReplacesExistingDestination() async throws {
+        let dir = try makeTempDir()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let url = dir.appendingPathComponent("deck.pptx")
+        try TestFixtures.writeMinimalPPTX(to: url, slides: [(backgroundHex: "FF0000", title: "One")])
+        let destination = dir.appendingPathComponent("slide.png")
+        try Data("stale-file".utf8).write(to: destination)
+
+        try await OfficePageRenderer.exportPNGAsync(
+            from: url,
+            pageNumber: 1,
+            maxSize: CGSize(width: 320, height: 320),
+            to: destination
+        )
+
+        let data = try Data(contentsOf: destination)
+        #expect(data.starts(with: Data([0x89, 0x50, 0x4E, 0x47])))
+        #expect(data.count > 100)
     }
 }
