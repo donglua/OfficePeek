@@ -52,6 +52,7 @@ struct DocumentRoutingTests {
         #expect(DocumentRouter.badgeLabel(for: base.appendingPathComponent("a.tsv")) == "TSV")
         #expect(DocumentRouter.badgeLabel(for: base.appendingPathComponent("a.docx")) == "DOCX")
         #expect(DocumentRouter.badgeLabel(for: base.appendingPathComponent("a")) == "QL")
+        #expect(DocumentRouter.badgeLabel(for: base.appendingPathComponent("a.txt")) == "TXT")
 
         #expect(!DocumentRouter.allowedContentTypes.isEmpty)
     }

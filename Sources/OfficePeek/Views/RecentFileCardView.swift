@@ -196,7 +196,7 @@ public struct RecentFileCardView: View {
                     }
                     FormatBadgeView(
                         kind: item.format,
-                        label: DocumentRouter.badgeLabel(for: item.fileURL, fallbackFormat: item.format),
+                        label: DocumentRouter.badgeLabel(for: item.fileURL),
                         compact: true,
                         tintColor: badgeTintColor
                     )
