@@ -275,7 +275,16 @@ public final class AppState: ObservableObject {
             searchPrewarmTask?.cancel()
             prewarmingSearchPath = path
             searchPrewarmTask = Task { @MainActor [weak self] in
-                try? await NativeCore.prewarmSearchIndexAsync(at: path)
+                do {
+                    try await NativeCore.prewarmSearchIndexAsync(at: path)
+                } catch {
+                    // 预热失败（文档损坏、临时 I/O 错误）不能把路径记为已预热，否则不会重试。
+                    guard let self else { return }
+                    if self.prewarmingSearchPath == path {
+                        self.prewarmingSearchPath = nil
+                    }
+                    return
+                }
                 guard let self else { return }
                 if self.prewarmingSearchPath == path {
                     self.prewarmingSearchPath = nil

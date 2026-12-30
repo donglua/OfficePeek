@@ -164,6 +164,22 @@ struct AppReviewFixTests {
         #expect(DocumentReaderView.resolvedPageJumpTarget(input: "2", pageCount: 0) == nil)
     }
 
+    @Test("索引预热失败后不会把路径记为已预热")
+    func prewarmFailureDoesNotMarkPathPrewarmed() async throws {
+        let dir = try makeTempDir()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let url = dir.appendingPathComponent("broken.docx")
+        try Data("not-an-office-package".utf8).write(to: url)
+        let store = RecentFilesStore(storageURL: dir.appendingPathComponent("recent.json"))
+        let appState = AppState(recentStore: store)
+
+        appState.openDocument(at: url)
+        appState.presentSearch()
+        await appState.searchPrewarmTask?.value
+
+        #expect(appState.prewarmedSearchPath == nil)
+    }
+
     @Test("toggleSearch 在打开与关闭当前查找栏之间切换")
     func toggleSearchTogglesSearchBar() async throws {
         let dir = try makeTempDir()
