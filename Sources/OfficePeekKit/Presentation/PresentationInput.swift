@@ -76,10 +76,13 @@ public enum PresentationKeyMap {
 public struct PresentationScrollAccumulator: Sendable {
     public static let preciseThreshold: CGFloat = 40
     public static let wheelCooldown: TimeInterval = 0.25
+    /// 不发送 NSEvent.phase 的 precise 滚轮设备，在无事件间隔超过该值后重置手势状态。
+    public static let phaseLessResetGap: TimeInterval = 0.3
 
     private var accumulated: CGFloat = 0
     private var hasFiredInGesture = false
     private var lastWheelFire: TimeInterval = -.greatestFiniteMagnitude
+    private var lastPreciseTimestamp: TimeInterval = -.greatestFiniteMagnitude
 
     public init() {}
 
@@ -95,6 +98,14 @@ public struct PresentationScrollAccumulator: Sendable {
         let primary = abs(deltaY) >= abs(deltaX) ? deltaY : deltaX
 
         if hasPreciseDeltas {
+            // 部分平滑滚轮驱动只给 precise 增量而不发 began/ended phase：
+            // 用事件间隔兜底复位，否则首次触发后 hasFiredInGesture 永远不会清零。
+            if phase.isEmpty,
+               timestamp - lastPreciseTimestamp > Self.phaseLessResetGap {
+                accumulated = 0
+                hasFiredInGesture = false
+            }
+            lastPreciseTimestamp = timestamp
             if phase.contains(.began) || phase.contains(.mayBegin) {
                 accumulated = 0
                 hasFiredInGesture = false

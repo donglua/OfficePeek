@@ -238,6 +238,18 @@ struct PresentationScrollAccumulatorTests {
         let r5 = acc.consume(deltaX: 0, deltaY: 0, hasPreciseDeltas: false, phase: [], momentumPhase: [], timestamp: 12.0)
         #expect(r5 == nil)
     }
+
+    @Test("无 phase 的 precise 滚动在停顿后恢复翻页")
+    func phaseLessPreciseScrollRecoversAfterPause() {
+        var acc = PresentationScrollAccumulator()
+        #expect(acc.consume(deltaX: 0, deltaY: -30, hasPreciseDeltas: true, phase: [], momentumPhase: [], timestamp: 0) == nil)
+        #expect(acc.consume(deltaX: 0, deltaY: -30, hasPreciseDeltas: true, phase: [], momentumPhase: [], timestamp: 0.05) == .next)
+        #expect(acc.consume(deltaX: 0, deltaY: -30, hasPreciseDeltas: true, phase: [], momentumPhase: [], timestamp: 0.10) == nil)
+
+        // 超过 phaseLessResetGap 的停顿应重置累计与已触发标记。
+        #expect(acc.consume(deltaX: 0, deltaY: -30, hasPreciseDeltas: true, phase: [], momentumPhase: [], timestamp: 0.40) == nil)
+        #expect(acc.consume(deltaX: 0, deltaY: -50, hasPreciseDeltas: true, phase: [], momentumPhase: [], timestamp: 0.45) == .next)
+    }
 }
 
 @Suite("PresentationSlideRenderer 屏幕级渲染与预取")
