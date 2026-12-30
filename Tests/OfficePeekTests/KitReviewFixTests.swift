@@ -1,0 +1,111 @@
+import Foundation
+import Testing
+@testable import OfficePeek
+@testable import OfficePeekKit
+
+/// OfficePeekKit 审查修复相关测试：缩略图缓存回收与文件代次失效。
+@Suite("缩略图缓存回收")
+@MainActor
+struct KitReviewFixTests {
+
+    private func makeTempDir() throws -> URL {
+        let dir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("officepeek-kit-review-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        return dir
+    }
+
+    private func cacheFiles(in dir: URL) -> [URL] {
+        (try? FileManager.default.contentsOfDirectory(at: dir, includingPropertiesForKeys: nil)) ?? []
+    }
+
+    @Test("淘汰与删除记录时回收内存缩略图与磁盘 PNG")
+    func evictedAndRemovedRecordsReleaseThumbnailCache() async throws {
+        let dir = try makeTempDir()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let cacheDir = dir.appendingPathComponent("cache", isDirectory: true)
+        let store = RecentFilesStore(
+            storageURL: dir.appendingPathComponent("recent.json"),
+            thumbnailCacheDirectory: cacheDir,
+            maxRecords: 2
+        )
+
+        var records: [RecentFileRecord] = []
+        for index in 0..<3 {
+            let url = dir.appendingPathComponent("deck-\(index).pptx")
+            try TestFixtures.writeMinimalPPTX(to: url, slides: [
+                (backgroundHex: "FF0000", title: "Slide")
+            ])
+            let record = try #require(await store.recordOpened(url: url))
+            records.append(record)
+        }
+
+        #expect(store.records.count == 2)
+        #expect(store.records.map(\.id) == [records[2].id, records[1].id])
+        #expect(store.thumbnails[records[0].id] == nil)
+        #expect(cacheFiles(in: cacheDir).count == 2)
+
+        store.remove(id: records[2].id)
+        #expect(store.thumbnails[records[2].id] == nil)
+        #expect(cacheFiles(in: cacheDir).count == 1)
+
+        store.remove(id: records[1].id)
+        #expect(cacheFiles(in: cacheDir).isEmpty)
+    }
+
+    @Test("冷启动会清理不再对应当前文件代次的旧缩略图，并可在重新加载后写回新文件")
+    func launchSweepRemovesStaleCacheVersions() async throws {
+        let dir = try makeTempDir()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let cacheDir = dir.appendingPathComponent("cache", isDirectory: true)
+        let storageURL = dir.appendingPathComponent("recent.json")
+        let url = dir.appendingPathComponent("deck.pptx")
+        try TestFixtures.writeMinimalPPTX(to: url, slides: [
+            (backgroundHex: "FF0000", title: "Original")
+        ])
+
+        let firstStore = RecentFilesStore(storageURL: storageURL, thumbnailCacheDirectory: cacheDir)
+        let record = try #require(await firstStore.recordOpened(url: url))
+        let oldFiles = cacheFiles(in: cacheDir)
+        #expect(oldFiles.count == 1)
+
+        // 改变 mtime 模拟文件已被更新：旧 key 的 PNG 不再是当前代次。
+        try FileManager.default.setAttributes(
+            [.modificationDate: Date(timeIntervalSince1970: 1_900_000_000)],
+            ofItemAtPath: url.path
+        )
+
+        let secondStore = RecentFilesStore(storageURL: storageURL, thumbnailCacheDirectory: cacheDir)
+        #expect(cacheFiles(in: cacheDir).isEmpty)
+
+        await secondStore.loadThumbnailIfNeeded(for: record)
+        #expect(secondStore.thumbnails[record.id] != nil)
+        let newFiles = cacheFiles(in: cacheDir)
+        #expect(newFiles.count == 1)
+        #expect(newFiles.first != oldFiles.first)
+    }
+
+    @Test("清理失效记录时会删除其缩略图 PNG")
+    func pruneMissingFilesReleasesThumbnailCache() async throws {
+        let dir = try makeTempDir()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let cacheDir = dir.appendingPathComponent("cache", isDirectory: true)
+        let store = RecentFilesStore(
+            storageURL: dir.appendingPathComponent("recent.json"),
+            thumbnailCacheDirectory: cacheDir
+        )
+        let url = dir.appendingPathComponent("gone.pptx")
+        try TestFixtures.writeMinimalPPTX(to: url, slides: [
+            (backgroundHex: "FF0000", title: "Slide")
+        ])
+        let record = try #require(await store.recordOpened(url: url))
+        #expect(cacheFiles(in: cacheDir).count == 1)
+
+        try FileManager.default.removeItem(at: url)
+        store.pruneMissingFiles()
+
+        #expect(store.records.isEmpty)
+        #expect(store.thumbnails[record.id] == nil)
+        #expect(cacheFiles(in: cacheDir).isEmpty)
+    }
+}

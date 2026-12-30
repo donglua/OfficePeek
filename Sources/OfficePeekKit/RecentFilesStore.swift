@@ -210,6 +210,7 @@ public final class RecentFilesStore: ObservableObject {
         }
         self.maxRecords = maxRecords
         loadFromDisk()
+        rebuildThumbnailCacheIndexAndSweep()
     }
 
     private func recomputeCounts() {
@@ -512,13 +513,8 @@ public final class RecentFilesStore: ObservableObject {
     }
 
     public func remove(id: String) {
-        thumbnailTasks[id]?.task.cancel()
-        thumbnailTasks.removeValue(forKey: id)
-        if let cacheURL = cacheURLByRecordID.removeValue(forKey: id) {
-            try? FileManager.default.removeItem(at: cacheURL)
-        }
+        discardRecordArtifacts(for: id)
         records.removeAll { $0.id == id }
-        thumbnails.removeValue(forKey: id)
         saveToDisk()
     }
 
@@ -530,18 +526,14 @@ public final class RecentFilesStore: ObservableObject {
         )
         guard !missingIDs.isEmpty else { return }
         for id in missingIDs {
-            thumbnailTasks[id]?.task.cancel()
-            thumbnailTasks.removeValue(forKey: id)
-            thumbnails.removeValue(forKey: id)
-            if let cacheURL = cacheURLByRecordID.removeValue(forKey: id) {
-                try? FileManager.default.removeItem(at: cacheURL)
-            }
+            discardRecordArtifacts(for: id)
         }
         records.removeAll { missingIDs.contains($0.id) }
         saveToDisk()
     }
 
     private func upsert(_ item: RecentFileRecord) {
+        let previousIDs = Set(records.map(\.id))
         records.removeAll { $0.path == item.path }
         records.insert(item, at: 0)
         if records.count > maxRecords {
@@ -549,6 +541,59 @@ public final class RecentFilesStore: ObservableObject {
             let unpinned = records.filter { !$0.isPinned }
             records = Array((pinned + unpinned).prefix(maxRecords))
         }
+        let keptIDs = Set(records.map(\.id))
+        for id in previousIDs.subtracting(keptIDs) {
+            discardRecordArtifacts(for: id)
+        }
+    }
+
+    /// 清理单条记录的所有缓存产物，并取消正在进行的缩略图任务。
+    private func discardRecordArtifacts(for id: String) {
+        thumbnailTasks[id]?.task.cancel()
+        thumbnailTasks.removeValue(forKey: id)
+        if let cacheURL = cacheURLByRecordID.removeValue(forKey: id) {
+            try? FileManager.default.removeItem(at: cacheURL)
+        }
+        thumbnails.removeValue(forKey: id)
+    }
+
+    /// 按当前文件状态重建缓存 URL 索引，并删除没有任何记录引用的 PNG / 临时文件。
+    private func rebuildThumbnailCacheIndexAndSweep() {
+        var validURLs: Set<URL> = []
+        for record in records {
+            guard let cacheURL = Self.cacheURL(
+                forPath: record.path,
+                in: thumbnailCacheDirectory
+            ) else { continue }
+            cacheURLByRecordID[record.id] = cacheURL
+            validURLs.insert(cacheURL.standardizedFileURL)
+        }
+        guard let files = try? FileManager.default.contentsOfDirectory(
+            at: thumbnailCacheDirectory,
+            includingPropertiesForKeys: nil
+        ) else { return }
+        for file in files {
+            let name = file.lastPathComponent
+            let isCacheArtifact = name.hasSuffix(".png") || name.contains(".tmp-")
+            guard isCacheArtifact else { continue }
+            if !validURLs.contains(file.standardizedFileURL) {
+                try? FileManager.default.removeItem(at: file)
+            }
+        }
+    }
+
+    private nonisolated static func cacheURL(forPath path: String, in directory: URL) -> URL? {
+        guard let attrs = try? FileManager.default.attributesOfItem(atPath: path) else {
+            return nil
+        }
+        let fileSize = (attrs[.size] as? NSNumber)?.int64Value ?? 0
+        let modDate = (attrs[.modificationDate] as? Date)?.timeIntervalSince1970 ?? 0
+        return thumbnailCacheFileURL(
+            forPath: path,
+            fileSize: fileSize,
+            modificationTimestamp: modDate,
+            in: directory
+        )
     }
 
     private func loadFromDisk() {
