@@ -1,0 +1,207 @@
+Building for debugging...
+[Constructing description]
+[Planning deferred tasks]
+[1 / 16]
+[11 / 37]
+[12 / 38] JZOffice
+[21 / 153]
+[26 / 153]
+[30 / 153]
+[35 / 153]
+[37 / 153]
+[38 / 153]
+[42 / 153]
+[45 / 153]
+[47 / 153]
+[50 / 153]
+[55 / 153]
+[58 / 153]
+[60 / 153]
+[61 / 153]
+[71 / 153]
+[73 / 153]
+[77 / 153]
+[79 / 153]
+[80 / 153]
+[87 / 153]
+[88 / 153]
+[89 / 153]
+[94 / 153]
+[95 / 153]
+[96 / 153]
+[99 / 153]
+[101 / 153]
+[110 / 153]
+[111 / 153]
+[115 / 153]
+[120 / 153]
+[121 / 153]
+[122 / 153]
+[127 / 153] JZOffice
+[133 / 159] JZOffice
+[135 / 161] OfficePeekKit
+[136 / 166]
+[138 / 166] JZOffice
+/Users/donglua/proj/opensource/JZOfficeKit/viewer-macos/Package.swift: JZOffice: ld: warning: search path '/Library/Developer/CommandLineTools/Developer/Library/Frameworks' not found
+[140 / 166]
+[142 / 166] OfficePeekKit
+[148 / 172] OfficePeekKit
+/Users/donglua/proj/opensource/OfficePeek/Package.swift: OfficePeekKit: ld: warning: search path '/Library/Developer/CommandLineTools/Developer/Library/Frameworks' not found
+[151 / 174] OfficePeekKit-product
+[151 / 174] OfficePeek-product
+[154 / 198]
+[157 / 198]
+[165 / 198] OfficePeek
+[170 / 198] OfficePeek
+[171 / 199] OfficePeek
+[173 / 202] OfficePeek
+[178 / 202] OfficePeekTests-product
+[179 / 200] OfficePeek-product
+[181 / 200]
+[181 / 200] OfficePeek
+[183 / 200] OfficePeek
+[183 / 200] OfficePeek-product
+/Users/donglua/proj/opensource/OfficePeek/Package.swift: OfficePeek-product: ld: warning: search path '/Library/Developer/CommandLineTools/Developer/usr/lib' not found
+/Users/donglua/proj/opensource/OfficePeek/Package.swift: OfficePeek-product: ld: warning: search path '/Library/Developer/CommandLineTools/Developer/Library/Frameworks' not found
+/Users/donglua/proj/opensource/OfficePeek/Package.swift: OfficePeek: ld: warning: search path '/Library/Developer/CommandLineTools/Developer/Library/Frameworks' not found
+[187 / 200] OfficePeekTests-product
+[189 / 200] OfficePeekTests-product
+[190 / 213]
+[194 / 213]
+[202 / 213] OfficePeekTests-product
+[206 / 212] OfficePeekTests-product
+/Users/donglua/proj/opensource/OfficePeek/Package.swift: OfficePeekTests-product: ld: warning: search path '/Library/Developer/CommandLineTools/Developer/usr/lib' not found
+/Users/donglua/proj/opensource/OfficePeek/Package.swift: OfficePeekTests-product: ld: warning: search path '/Library/Developer/CommandLineTools/Developer/Library/Frameworks' not found
+[208 / 212] OfficePeekTests-product
+Build complete! (44.16秒)
+◇ Test run started.
+↳ Testing Library Version: 2503
+↳ Target Platform: arm64e-apple-macos14.0
+◇ Suite "Theme Design Tokens 测试" started.
+◇ Suite OfficePeekTests started.
+◇ Suite "PresentationSlideRenderer 屏幕级渲染与预取" started.
+◇ Suite "PresentationSession 演示状态机" started.
+◇ Suite "PresentationScrollAccumulator 滚动与滑动" started.
+◇ Suite "AppState 演示启动与结束" started.
+◇ Suite "文档路由与多模式状态测试" started.
+◇ Suite "PresentationKeyMap 键盘映射" started.
+◇ Test "ThemeColor 格式专用色与微调色值对齐设计规范" started.
+◇ Suite "PresentationViewModel HUD、光标与激光笔" started.
+◇ Test "ThemeSpacing 与 ThemeRadius 间距和圆角数值满足排版阶梯" started.
+◇ Test "对齐 JZOfficeKit v0.17.0：XLSX 单元格缩进与自动缩字解码与渲染" started.
+◇ Test "RecentFilesStore 登记、持久化、置顶排序、格式过滤与缺失清理" started.
+◇ Test "ThemeTypography 字阶完整性" started.
+◇ Test "对齐 JZOfficeKit v0.16.0：PPTX 饼图、预设几何、虚线描边与连接线箭头" started.
+◇ Test "对齐 JZOfficeKit v0.17.0：PPTX 表格合并单元格与标准面积图跨零区段渲染" started.
+◇ Test "冷启动按需懒加载缩略图、磁盘缓存命中、修改失效及格式计数缓存" started.
+◇ Test "对齐 JZOfficeKit v0.16.0：DOCX 表格单元格边框、背景底纹与垂直对齐" started.
+◇ Test "AppState.presentSearch 触发检索面板并在后台预热全文索引（含 DOCX 浮动形状文本）" started.
+◇ Test "对齐 JZOfficeKit v0.17.0：DOCX 脚注与尾注解析、连续编号、分隔线与全文检索" started.
+◇ Test "PageThumbnailCache 与 OfficePageRenderer 准确渲染第 2 页 PPTX 缩略图与导出第 2 页 PNG/XLSX 工作表" started.
+◇ Test "对齐 JZOffice v0.15.0：XLSX 冻结窗格解析、渲染导出与全文检索" started.
+◇ Test "对齐 JZOfficeKit v0.20.0：DOCX 大纲目录、分页排版、多页 PDF/PNG 导出与安全超链接" started.
+◇ Test "对齐 JZOffice v0.15.0：DOCX 行内图片水平对齐与 spAutoFit 不换行文本框" started.
+◇ Test "RecentFileRecord 相对时间格式化与置顶分区属性正确区分记录" started.
+◇ Test "对齐 JZOfficeKit v0.18.0：DOCX 内嵌图表与 PPTX 堆叠图表/SmartArt 解析与导出" started.
+◇ Test "OfficePreviewController 全文检索状态流转与导航联动" started.
+◇ Test "对齐 JZOfficeKit v0.20.0：PPTX 表格样式级联、行高内边距、非矩形图片遮罩与内部跳转链接" started.
+◇ Test "CSV 与 TSV 端到端支持：UTF-8 / GBK 解码、元数据速读、全文检索、封面渲染与徽章展示" started.
+◇ Test "对齐 JZOfficeKit v0.16.0：XLSX 单元格与区域选择、合并闭包、冻结窗格与 TSV 导出" started.
+◇ Test "对齐 JZOfficeKit v0.18.0 ~ v0.19.0：XLSX 浮动图片、形状/图表、数字/ISO 日期格式与 PNG/PDF 导出" started.
+◇ Test "空 PPTX（0 张幻灯片）时给出 loadError 而不是永久加载" started.
+◇ Test "RecentFilesStore 异步读取轻量元数据并在文档变更重开时刷新记录与封面" started.
+◇ Test "show 渲染当前页并预取前后页，尺寸匹配目标像素" started.
+◇ Test "文档无法解析时给出 loadError" started.
+◇ Test "跳到远端页时淘汰窗口外位图且不渲染越界页" started.
+◇ Test "数字跳页：缓冲上限、越界钳制、0 无效、空缓冲回车等同下一页" started.
+◇ Test "黑/白屏切换且翻页键只恢复画面不翻页" started.
+◇ Test "激光笔开关" started.
+◇ Test "PresentationStart 起始页计算" started.
+◇ Test "起始页钳制与首末页边界翻页" started.
+◇ Test "横向位移占主导时按横轴判定方向" started.
+◇ Test "Esc 优先级：清空跳页缓冲 → 退出黑白屏 → 退出演示" started.
+◇ Test "触控板同一手势累计超过阈值仅触发一次，结束后可再次触发" started.
+◇ Test "惯性阶段全部忽略" started.
+◇ Test "带 ⌘/⌃/⌥ 修饰时透传给系统" started.
+◇ Test "RecentFilesStore 兼容旧版 JSON 并正确统计 PDF 与旧版系统预览记录" started.
+◇ Test "方向键/空格/翻页键/回车/Home/End/Esc 按虚拟键码映射" started.
+◇ Test "鼠标滚轮每格触发一次且 0.25s 内连续滚动合并" started.
+◇ Test "字母、标点与数字按字符映射且忽略大小写" started.
+◇ Test "DocumentRouter 徽章文案与 allowedContentTypes 覆盖 PDF 和旧版 Office 扩展名" started.
+◇ Test "PDFReaderController 页码、缩放与搜索索引边界逻辑" started.
+◇ Test "欢迎页格式筛选不混入 PDF 与系统预览记录" started.
+◇ Test "非 PPTX 文档不能启动演示" started.
+◇ Test "黑屏隐藏 HUD 且鼠标移动不再唤出" started.
+◇ Test "DocumentRouter 正确分流 JZOffice / PDFKit / QuickLook" started.
+◇ Test "关闭或切换文档时自动结束演示" started.
+◇ Test "Esc 触发 onExit 并回传当前页" started.
+◇ Test "HUD 超时自动隐藏并让系统光标在静止时隐藏" started.
+◇ Test "翻页更新会话、驱动渲染器焦点并显示 HUD" started.
+◇ Test "激光笔隐藏/恢复光标成对调用，finish 兜底恢复且幂等" started.
+◇ Test "PPTX 启动演示、忽略重复启动、Esc 回调结束并 dismiss 不重复" started.
+◇ Test "非黑白屏时切换激光笔重新显示并刷新 HUD 计时" started.
+✔ Test "ThemeSpacing 与 ThemeRadius 间距和圆角数值满足排版阶梯" passed after 0.009 seconds.
+✔ Test "ThemeTypography 字阶完整性" passed after 0.009 seconds.
+✔ Test "数字跳页：缓冲上限、越界钳制、0 无效、空缓冲回车等同下一页" passed after 0.075 seconds.
+✔ Test "黑/白屏切换且翻页键只恢复画面不翻页" passed after 0.075 seconds.
+✔ Test "激光笔开关" passed after 0.075 seconds.
+✔ Test "起始页钳制与首末页边界翻页" passed after 0.069 seconds.
+✔ Test "PresentationStart 起始页计算" passed after 0.069 seconds.
+✔ Test "横向位移占主导时按横轴判定方向" passed after 0.069 seconds.
+✔ Test "Esc 优先级：清空跳页缓冲 → 退出黑白屏 → 退出演示" passed after 0.069 seconds.
+✔ Test "触控板同一手势累计超过阈值仅触发一次，结束后可再次触发" passed after 0.069 seconds.
+✔ Test "惯性阶段全部忽略" passed after 0.069 seconds.
+✔ Test "带 ⌘/⌃/⌥ 修饰时透传给系统" passed after 0.069 seconds.
+✔ Test "方向键/空格/翻页键/回车/Home/End/Esc 按虚拟键码映射" passed after 0.069 seconds.
+✔ Test "鼠标滚轮每格触发一次且 0.25s 内连续滚动合并" passed after 0.069 seconds.
+✔ Test "字母、标点与数字按字符映射且忽略大小写" passed after 0.069 seconds.
+✔ Test "DocumentRouter 徽章文案与 allowedContentTypes 覆盖 PDF 和旧版 Office 扩展名" passed after 0.069 seconds.
+✔ Test "DocumentRouter 正确分流 JZOffice / PDFKit / QuickLook" passed after 0.069 seconds.
+✔ Test "RecentFilesStore 登记、持久化、置顶排序、格式过滤与缺失清理" passed after 0.077 seconds.
+✔ Suite "PresentationSession 演示状态机" passed after 0.079 seconds.
+✔ Suite "PresentationScrollAccumulator 滚动与滑动" passed after 0.079 seconds.
+✔ Suite "PresentationKeyMap 键盘映射" passed after 0.079 seconds.
+✔ Test "ThemeColor 格式专用色与微调色值对齐设计规范" passed after 0.079 seconds.
+✔ Test "对齐 JZOfficeKit v0.17.0：XLSX 单元格缩进与自动缩字解码与渲染" passed after 0.081 seconds.
+✔ Suite "Theme Design Tokens 测试" passed after 0.081 seconds.
+✔ Test "对齐 JZOfficeKit v0.16.0：DOCX 表格单元格边框、背景底纹与垂直对齐" passed after 0.081 seconds.
+✔ Test "对齐 JZOfficeKit v0.17.0：PPTX 表格合并单元格与标准面积图跨零区段渲染" passed after 0.081 seconds.
+✔ Test "对齐 JZOfficeKit v0.16.0：PPTX 饼图、预设几何、虚线描边与连接线箭头" passed after 0.082 seconds.
+✔ Test "对齐 JZOffice v0.15.0：DOCX 行内图片水平对齐与 spAutoFit 不换行文本框" passed after 0.082 seconds.
+✔ Test "RecentFileRecord 相对时间格式化与置顶分区属性正确区分记录" passed after 0.087 seconds.
+✔ Test "OfficePreviewController 全文检索状态流转与导航联动" passed after 0.087 seconds.
+✔ Test "对齐 JZOfficeKit v0.17.0：DOCX 脚注与尾注解析、连续编号、分隔线与全文检索" passed after 0.087 seconds.
+✔ Test "对齐 JZOfficeKit v0.16.0：XLSX 单元格与区域选择、合并闭包、冻结窗格与 TSV 导出" passed after 0.089 seconds.
+✔ Test "对齐 JZOfficeKit v0.18.0：DOCX 内嵌图表与 PPTX 堆叠图表/SmartArt 解析与导出" passed after 0.089 seconds.
+✔ Test "RecentFilesStore 兼容旧版 JSON 并正确统计 PDF 与旧版系统预览记录" passed after 0.087 seconds.
+✔ Test "PDFReaderController 页码、缩放与搜索索引边界逻辑" passed after 0.087 seconds.
+✔ Test "欢迎页格式筛选不混入 PDF 与系统预览记录" passed after 0.091 seconds.
+✔ Suite "文档路由与多模式状态测试" passed after 0.099 seconds.
+✔ Test "非 PPTX 文档不能启动演示" passed after 0.092 seconds.
+✔ Test "黑屏隐藏 HUD 且鼠标移动不再唤出" passed after 0.092 seconds.
+✔ Test "关闭或切换文档时自动结束演示" passed after 0.097 seconds.
+✔ Test "Esc 触发 onExit 并回传当前页" passed after 0.097 seconds.
+✔ Test "翻页更新会话、驱动渲染器焦点并显示 HUD" passed after 0.097 seconds.
+✔ Test "激光笔隐藏/恢复光标成对调用，finish 兜底恢复且幂等" passed after 0.097 seconds.
+✔ Test "PPTX 启动演示、忽略重复启动、Esc 回调结束并 dismiss 不重复" passed after 0.098 seconds.
+✔ Suite "AppState 演示启动与结束" passed after 0.107 seconds.
+✔ Test "空 PPTX（0 张幻灯片）时给出 loadError 而不是永久加载" passed after 0.109 seconds.
+✔ Test "文档无法解析时给出 loadError" passed after 0.109 seconds.
+✔ Test "show 渲染当前页并预取前后页，尺寸匹配目标像素" passed after 0.111 seconds.
+✔ Test "AppState.presentSearch 触发检索面板并在后台预热全文索引（含 DOCX 浮动形状文本）" passed after 0.119 seconds.
+✔ Test "跳到远端页时淘汰窗口外位图且不渲染越界页" passed after 0.122 seconds.
+✔ Suite "PresentationSlideRenderer 屏幕级渲染与预取" passed after 0.123 seconds.
+✔ Test "RecentFilesStore 异步读取轻量元数据并在文档变更重开时刷新记录与封面" passed after 0.129 seconds.
+✔ Test "CSV 与 TSV 端到端支持：UTF-8 / GBK 解码、元数据速读、全文检索、封面渲染与徽章展示" passed after 0.134 seconds.
+✔ Test "对齐 JZOffice v0.15.0：XLSX 冻结窗格解析、渲染导出与全文检索" passed after 0.136 seconds.
+✔ Test "PageThumbnailCache 与 OfficePageRenderer 准确渲染第 2 页 PPTX 缩略图与导出第 2 页 PNG/XLSX 工作表" passed after 0.139 seconds.
+✔ Test "对齐 JZOfficeKit v0.20.0：PPTX 表格样式级联、行高内边距、非矩形图片遮罩与内部跳转链接" passed after 0.142 seconds.
+✔ Test "冷启动按需懒加载缩略图、磁盘缓存命中、修改失效及格式计数缓存" passed after 0.153 seconds.
+✔ Test "对齐 JZOfficeKit v0.18.0 ~ v0.19.0：XLSX 浮动图片、形状/图表、数字/ISO 日期格式与 PNG/PDF 导出" passed after 0.157 seconds.
+✔ Test "对齐 JZOfficeKit v0.20.0：DOCX 大纲目录、分页排版、多页 PDF/PNG 导出与安全超链接" passed after 0.274 seconds.
+✔ Suite OfficePeekTests passed after 0.274 seconds.
+✔ Test "非黑白屏时切换激光笔重新显示并刷新 HUD 计时" passed after 0.266 seconds.
+✔ Test "HUD 超时自动隐藏并让系统光标在静止时隐藏" passed after 0.310 seconds.
+✔ Suite "PresentationViewModel HUD、光标与激光笔" passed after 0.319 seconds.
+✔ Test run with 54 tests in 9 suites passed after 0.319 seconds.
+EXIT:0

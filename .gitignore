@@ -6,5 +6,4 @@ build/
 *.xcworkspace
 xcuserdata/
 DerivedData/
-docs/
 

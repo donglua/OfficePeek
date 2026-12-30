@@ -1,6 +1,6 @@
 # OfficePeek
 
-轻量、极速、离线的 macOS 原生 Office 文档查看器（支持 `.docx`、`.pptx`、`.xlsx`、`.csv`、`.tsv`），基于 [`JZOfficeKit`](https://github.com/donglua/JZOfficeKit)（Rust `jz-office-core` + Apple `CoreGraphics` / `CoreText`）构建。
+轻量、极速、离线的 macOS 原生 Office 文档查看器（支持 `.docx`、`.pptx`、`.xlsx`、`.csv`、`.tsv`，并内置 PDF 阅读与 `.doc` / `.xls` / `.ppt` 系统预览），基于 [`JZOfficeKit`](https://github.com/donglua/JZOfficeKit)（Rust `jz-office-core` + Apple `CoreGraphics` / `CoreText`）构建。
 
 ## 核心特性
 
@@ -20,7 +20,7 @@
   - **跨格式安全超链接与内部跳转**：支持 DOCX / PPTX / XLSX 外部 URL（自动拦截 `javascript:`、`file:`、`data:` 等不安全协议）与内部跳转目标（`#block:`、`#slide:`、`#sheet:`），阅读画布左下角悬浮胶囊实时预览目标链接；
   - **字体、版式与段落修饰**：支持 OOXML 主题字体（`theme1.xml`）解析、DOCX 混排脚本字体拆分、常见 Office 字体（宋体/仿宋/黑体/楷体/隶书/等线/微软雅黑/幼圆/思源等）系统平滑回退、多级列表、段落底纹、段落边框、文本高亮、上下标、删除线、两端对齐拉伸与 Word 文档网格（`docGrid`）行间距补偿。
 - **原生 macOS 画廊风主页与极速冷启动**：
-  - 通透单窗画廊风设计，支持全窗直接拖拽 `.docx` / `.pptx` / `.xlsx` / `.csv` / `.tsv` 到窗口打开，或双击 Finder 文件关联打开；
+  - 通透单窗画廊风设计，支持全窗直接拖拽 `.docx` / `.pptx` / `.xlsx` / `.csv` / `.tsv` / `.pdf` 到窗口打开，或在 Finder 的「打开方式」中选择 OfficePeek（设为默认应用后可双击打开）；
   - 通过轻量元数据速读（`OfficeMetadata.readAsync`）、首屏按需封面渲染（`OfficeThumbnail`）与磁盘缩略图缓存 + 有界并发队列实现零阻塞冷启动，支持按格式分段筛选（全部 / DOCX / PPTX / XLSX）、搜索以及已置顶/最近打开分区管理。
 - **PPTX 全屏演示模式**：
   - 工具栏「播放」或 `⌘↩`（从当前页）/ `⌘⇧↩`（从头）进入独立无边框全屏放映窗口，多显示器时可选择播放屏幕；
@@ -32,6 +32,10 @@
   - **DOCX**：有标题大纲时展示可点击大纲目录（`H1~H6` 层级缩进与块跳转）及文档信息切换，展示分页页数、版面尺寸与兼容性提示检查器。
 - **矢量 PDF 与高清 PNG 导出**：
   - 一键将当前文档导出为矢量 PDF（`Cmd + E`）或将当前页导出为高清 PNG 图片。
+
+- **PDF 阅读与旧格式系统预览**：
+  - 内置 PDFKit 阅读器：连续滚动、缩放、页码同步、密码解锁与文档内全文查找；
+  - `.doc` / `.xls` / `.ppt`、不支持的格式或解析失败的 Office 文档自动降级为离线 QuickLook 系统预览，并保留「用默认应用打开」入口。
 
 ## 下载与安装
 
