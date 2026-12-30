@@ -175,6 +175,9 @@ struct RootContainerView: View {
                         pdfController: appState.pdfController,
                         pageThumbnailCache: appState.pageThumbnailCache
                     )
+                    // 每次打开文档都重建阅读器视图，清掉大纲选中行、PDF 密码输入、
+                    // 跳页 popover 等 @State，避免上一个文档的状态残留到下一个文档。
+                    .id(appState.documentGeneration)
                     .transition(.opacity)
                 } else {
                     WelcomeView(
