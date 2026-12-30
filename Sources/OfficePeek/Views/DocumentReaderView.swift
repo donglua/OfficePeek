@@ -261,21 +261,28 @@ struct DocumentReaderView: View {
                     .disabled(activeMode == .quickLook || appState.activePageCount <= 1)
                     .help(activeMode == .quickLook ? "系统预览模式不支持精确页码跳转" : "点击输入页码跳转")
                     .popover(isPresented: $showPageJumpPopover) {
-                        HStack(spacing: 8) {
-                            Text("跳转到页码")
-                                .font(ThemeTypography.bodySecondary)
-                            TextField("1-\(appState.activePageCount)", text: $pageJumpInput)
-                                .textFieldStyle(.roundedBorder)
-                                .frame(width: 64)
-                                .onSubmit {
+                        VStack(alignment: .leading, spacing: 6) {
+                            HStack(spacing: 8) {
+                                Text("跳转到页码")
+                                    .font(ThemeTypography.bodySecondary)
+                                TextField("1-\(appState.activePageCount)", text: $pageJumpInput)
+                                    .textFieldStyle(.roundedBorder)
+                                    .frame(width: 64)
+                                    .onSubmit {
+                                        submitPageJump()
+                                    }
+                                Button("跳转") {
                                     submitPageJump()
                                 }
-                            Button("跳转") {
-                                submitPageJump()
+                                .buttonStyle(.borderedProminent)
+                                .controlSize(.small)
+                                .disabled(resolvedPageJumpTarget == nil)
                             }
-                            .buttonStyle(.borderedProminent)
-                            .controlSize(.small)
-                            .disabled(resolvedPageJumpTarget == nil)
+                            if let message = pageJumpValidationMessage {
+                                Text(message)
+                                    .font(ThemeTypography.metaCaption)
+                                    .foregroundColor(.orange)
+                            }
                         }
                         .padding(12)
                     }
@@ -461,16 +468,29 @@ struct DocumentReaderView: View {
         .frame(width: 470)
     }
 
-    /// 页码输入的统一校验：1...pageCount 之外或非数字返回 nil；超出上限时与 PDF 一致地钳制到末页。
+    /// 页码输入的统一校验：必须是 1...pageCount 内的整数，越界/非数字返回 nil（不再静默钳制）。
     static func resolvedPageJumpTarget(input: String, pageCount: Int) -> Int? {
         guard pageCount > 0,
               let raw = Int(input.trimmingCharacters(in: .whitespacesAndNewlines)),
-              raw >= 1 else { return nil }
-        return min(raw, pageCount)
+              (1...pageCount).contains(raw) else { return nil }
+        return raw
+    }
+
+    static func pageJumpValidationMessage(input: String, pageCount: Int) -> String? {
+        guard pageCount > 0 else { return nil }
+        let trimmed = input.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty, resolvedPageJumpTarget(input: trimmed, pageCount: pageCount) == nil else {
+            return nil
+        }
+        return "请输入 1–\(pageCount) 之间的页码"
     }
 
     private var resolvedPageJumpTarget: Int? {
         Self.resolvedPageJumpTarget(input: pageJumpInput, pageCount: appState.activePageCount)
+    }
+
+    private var pageJumpValidationMessage: String? {
+        Self.pageJumpValidationMessage(input: pageJumpInput, pageCount: appState.activePageCount)
     }
 
     private func submitPageJump() {

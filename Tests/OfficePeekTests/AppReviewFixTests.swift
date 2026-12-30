@@ -153,15 +153,21 @@ struct AppReviewFixTests {
         #expect(appState.pageThumbnailCache.pageImages.isEmpty)
     }
 
-    @Test("页码跳转输入会拒绝非正数与非数字，并把超出上限的值钳制到末页")
+    @Test("页码跳转输入会校验范围并给出提示，不再静默钳制")
     func pageJumpInputValidation() {
         #expect(DocumentReaderView.resolvedPageJumpTarget(input: "2", pageCount: 5) == 2)
         #expect(DocumentReaderView.resolvedPageJumpTarget(input: " 3 ", pageCount: 5) == 3)
-        #expect(DocumentReaderView.resolvedPageJumpTarget(input: "99", pageCount: 5) == 5)
+        #expect(DocumentReaderView.resolvedPageJumpTarget(input: "5", pageCount: 5) == 5)
+        #expect(DocumentReaderView.resolvedPageJumpTarget(input: "99", pageCount: 5) == nil)
         #expect(DocumentReaderView.resolvedPageJumpTarget(input: "0", pageCount: 5) == nil)
         #expect(DocumentReaderView.resolvedPageJumpTarget(input: "-1", pageCount: 5) == nil)
         #expect(DocumentReaderView.resolvedPageJumpTarget(input: "abc", pageCount: 5) == nil)
         #expect(DocumentReaderView.resolvedPageJumpTarget(input: "2", pageCount: 0) == nil)
+
+        #expect(DocumentReaderView.pageJumpValidationMessage(input: "99", pageCount: 5) != nil)
+        #expect(DocumentReaderView.pageJumpValidationMessage(input: "0", pageCount: 5) != nil)
+        #expect(DocumentReaderView.pageJumpValidationMessage(input: "2", pageCount: 5) == nil)
+        #expect(DocumentReaderView.pageJumpValidationMessage(input: "  ", pageCount: 5) == nil)
     }
 
     @Test("索引预热失败后不会把路径记为已预热")
