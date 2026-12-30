@@ -2,16 +2,38 @@ import SwiftUI
 import AppKit
 import OfficePeekKit
 
+/// CLI 启动参数与文档扩展名的判定：只接受「存在的受支持文档」，避免把 `-NS... YES` 这类
+/// 选项值或目录误当成待打开文件。
+enum DocumentLaunchPolicy {
+    static func documentURL(fromCommandLineArgument arg: String) -> URL? {
+        guard !arg.hasPrefix("-") else { return nil }
+        let url = URL(fileURLWithPath: arg)
+        guard url.isFileURL else { return nil }
+        var isDirectory: ObjCBool = false
+        guard FileManager.default.fileExists(atPath: url.path, isDirectory: &isDirectory),
+              !isDirectory.boolValue else { return nil }
+        guard isSupportedDocument(url) else { return nil }
+        return DocumentRouter.canonicalFileURL(for: url)
+    }
+
+    static func isSupportedDocument(_ url: URL) -> Bool {
+        switch DocumentRouter.route(for: url).fallbackReason {
+        case .unsupportedFormat:
+            return false
+        case .legacyFormat, .parseFailed, nil:
+            return true
+        }
+    }
+}
+
 final class OfficePeekAppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSWindow.allowsAutomaticWindowTabbing = true
         let args = CommandLine.arguments.dropFirst()
-        for arg in args where !arg.hasPrefix("-") {
-            let url = URL(fileURLWithPath: arg)
-            if FileManager.default.fileExists(atPath: url.path) {
-                openOnMainActor(url)
-                break
-            }
+        for arg in args {
+            guard let url = DocumentLaunchPolicy.documentURL(fromCommandLineArgument: arg) else { continue }
+            openOnMainActor(url)
+            break
         }
     }
 

@@ -196,6 +196,29 @@ struct AppReviewFixTests {
         appState.toggleSearch()
         #expect(!appState.isActiveSearchPresented)
     }
+
+    @Test("CLI 启动参数只接受存在的受支持文档文件")
+    func commandLineDocumentURLValidation() throws {
+        let dir = try makeTempDir()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let docx = dir.appendingPathComponent("document.docx")
+        try TestFixtures.writeMinimalFloatingDOCX(to: docx)
+        let legacy = dir.appendingPathComponent("legacy.doc")
+        try Data("doc".utf8).write(to: legacy)
+        let unsupported = dir.appendingPathComponent("notes.txt")
+        try Data("txt".utf8).write(to: unsupported)
+
+        #expect(
+            DocumentLaunchPolicy.documentURL(fromCommandLineArgument: docx.path)
+                == DocumentRouter.canonicalFileURL(for: docx)
+        )
+        #expect(DocumentLaunchPolicy.documentURL(fromCommandLineArgument: legacy.path) != nil)
+        #expect(DocumentLaunchPolicy.documentURL(fromCommandLineArgument: unsupported.path) == nil)
+        #expect(DocumentLaunchPolicy.documentURL(fromCommandLineArgument: dir.path) == nil)
+        #expect(DocumentLaunchPolicy.documentURL(fromCommandLineArgument: "-NSDocumentRevisionsDebugMode") == nil)
+        #expect(DocumentLaunchPolicy.documentURL(fromCommandLineArgument: "YES") == nil)
+        #expect(DocumentLaunchPolicy.documentURL(fromCommandLineArgument: dir.appendingPathComponent("missing.docx").path) == nil)
+    }
 }
 
 private struct OfficePeekTestFailure: Error, LocalizedError {
