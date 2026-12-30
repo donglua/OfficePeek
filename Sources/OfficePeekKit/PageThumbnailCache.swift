@@ -71,8 +71,8 @@ public final class PageThumbnailCache: ObservableObject {
                 }
                 return
             }
-            guard !Task.isCancelled else { return }
-            let cgImage: CGImage? = try? await renderGate.withPermit {
+            guard let self, !Task.isCancelled else { return }
+            let cgImage: CGImage? = try? await self.renderGate.withPermit {
                 guard !Task.isCancelled else { return nil }
                 return try await Self.renderThumbnail(
                     document: doc,
@@ -82,7 +82,6 @@ public final class PageThumbnailCache: ObservableObject {
                 )
             }
             guard !Task.isCancelled,
-                  let self,
                   self.currentFilePath == expectedPath,
                   let cgImage else {
                 return
