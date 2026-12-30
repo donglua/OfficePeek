@@ -15,13 +15,44 @@ final class FakePresentationCursor: PresentationCursorControlling {
     func hideUntilMouseMoves() { hideUntilMovesCount += 1 }
 }
 
+/// 手动推进的休眠时钟：测试不再依赖 wall-clock sleep 的时长。
+final class ManualSleep: @unchecked Sendable {
+    private let lock = NSLock()
+    private var continuations: [CheckedContinuation<Void, Error>] = []
+
+    var pendingCount: Int {
+        lock.lock()
+        defer { lock.unlock() }
+        return continuations.count
+    }
+
+    func sleep(_ duration: Duration) async throws {
+        try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
+            lock.lock()
+            continuations.append(continuation)
+            lock.unlock()
+        }
+    }
+
+    func resumeAll() {
+        lock.lock()
+        let pending = continuations
+        continuations.removeAll()
+        lock.unlock()
+        for continuation in pending {
+            continuation.resume()
+        }
+    }
+}
+
 @Suite("PresentationViewModel HUD、光标与激光笔")
 struct PresentationViewModelTests {
 
     @MainActor
     private func makeViewModel(
         cursor: FakePresentationCursor,
-        delay: Duration = .seconds(60)
+        delay: Duration = .seconds(60),
+        sleep: PresentationSleep? = nil
     ) -> PresentationViewModel {
         let missing = FileManager.default.temporaryDirectory
             .appendingPathComponent("vm-\(UUID().uuidString).pptx")
@@ -31,7 +62,8 @@ struct PresentationViewModelTests {
             slideCount: 5,
             startSlide: 2,
             cursor: cursor,
-            hudAutoHideDelay: delay
+            hudAutoHideDelay: delay,
+            sleep: sleep ?? { try await Task.sleep(for: $0) }
         )
     }
 
@@ -118,9 +150,13 @@ struct PresentationViewModelTests {
     @MainActor
     func hudAutoHides() async throws {
         let cursor = FakePresentationCursor()
-        let vm = makeViewModel(cursor: cursor, delay: .milliseconds(30))
+        let sleeper = ManualSleep()
+        let vm = makeViewModel(cursor: cursor, delay: .seconds(60), sleep: sleeper.sleep)
         vm.start()
         #expect(vm.isHUDVisible)
+        #expect(await waitUntil { sleeper.pendingCount == 1 })
+
+        sleeper.resumeAll()
         #expect(await waitUntil { !vm.isHUDVisible })
         #expect(cursor.hideUntilMovesCount == 1)
         vm.finish()
@@ -130,12 +166,17 @@ struct PresentationViewModelTests {
     @MainActor
     func toggleLaserRevealsHUD() async throws {
         let cursor = FakePresentationCursor()
-        let vm = makeViewModel(cursor: cursor, delay: .milliseconds(40))
+        let sleeper = ManualSleep()
+        let vm = makeViewModel(cursor: cursor, delay: .seconds(60), sleep: sleeper.sleep)
         vm.start()
+        #expect(await waitUntil { sleeper.pendingCount == 1 })
+
+        sleeper.resumeAll()
         #expect(await waitUntil { !vm.isHUDVisible })
 
         vm.handle(.toggleLaser)
         #expect(vm.isHUDVisible)
+        #expect(await waitUntil { sleeper.pendingCount == 1 })
         vm.finish()
     }
 

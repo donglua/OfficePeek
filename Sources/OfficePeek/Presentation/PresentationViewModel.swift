@@ -17,6 +17,9 @@ struct SystemPresentationCursor: PresentationCursorControlling {
     func hideUntilMouseMoves() { NSCursor.setHiddenUntilMouseMoves(true) }
 }
 
+/// HUD 自动隐藏使用的休眠闭包；测试可注入手动时钟，避免依赖真实 wall-clock sleep。
+typealias PresentationSleep = @Sendable (Duration) async throws -> Void
+
 /// 演示视图模型：持有会话状态机与渲染器，管理 HUD 自动隐藏、光标与激光笔
 @MainActor
 final class PresentationViewModel: ObservableObject {
@@ -31,6 +34,7 @@ final class PresentationViewModel: ObservableObject {
     private(set) var isCursorHiddenByLaser = false
     private let cursor: any PresentationCursorControlling
     private let hudAutoHideDelay: Duration
+    private let sleep: PresentationSleep
     private var hudHideTask: Task<Void, Never>?
     private var isFinished = false
 
@@ -40,13 +44,15 @@ final class PresentationViewModel: ObservableObject {
         startSlide: Int,
         placeholders: [Int: NSImage] = [:],
         cursor: any PresentationCursorControlling = SystemPresentationCursor(),
-        hudAutoHideDelay: Duration = .milliseconds(2500)
+        hudAutoHideDelay: Duration = .milliseconds(2500),
+        sleep: @escaping PresentationSleep = { try await Task.sleep(for: $0) }
     ) {
         self.renderer = renderer
         self.session = PresentationSession(slideCount: slideCount, startSlide: startSlide)
         self.placeholders = placeholders
         self.cursor = cursor
         self.hudAutoHideDelay = hudAutoHideDelay
+        self.sleep = sleep
     }
 
     func start() {
@@ -122,8 +128,13 @@ final class PresentationViewModel: ObservableObject {
         isHUDVisible = true
         hudHideTask?.cancel()
         let delay = hudAutoHideDelay
+        let sleep = self.sleep
         hudHideTask = Task { [weak self] in
-            try? await Task.sleep(for: delay)
+            do {
+                try await sleep(delay)
+            } catch {
+                return
+            }
             guard !Task.isCancelled, let self else { return }
             self.isHUDVisible = false
             if !self.session.isLaserEnabled {
