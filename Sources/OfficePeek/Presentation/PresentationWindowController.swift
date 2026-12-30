@@ -117,7 +117,9 @@ final class PresentationWindowController: NSWindowController, NSWindowDelegate, 
         )
         window.backgroundColor = .black
         window.isReleasedWhenClosed = false
-        window.collectionBehavior = [.fullScreenNone]
+        // .fullScreenAuxiliary 允许放映窗加入 reader 当前所在的 fullscreen Space；
+        // .fullScreenNone 仍禁止它自己进入原生 fullscreen。
+        window.collectionBehavior = [.fullScreenNone, .fullScreenAuxiliary]
         window.acceptsMouseMovedEvents = true
         window.contentView = NSHostingView(
             rootView: PresentationView(viewModel: viewModel, renderer: renderer)
@@ -141,8 +143,10 @@ final class PresentationWindowController: NSWindowController, NSWindowDelegate, 
 
     func show() {
         let currentOptions = NSApp.presentationOptions
+        // 即使 reader 当前处于原生 fullscreen（options 已含 .fullScreen），也要记录以便退出时原样恢复；
+        // 那种情况下菜单栏/Dock 已隐藏，不再覆盖 presentationOptions。
+        previousPresentationOptions = currentOptions
         if !currentOptions.contains(.fullScreen) {
-            previousPresentationOptions = currentOptions
             NSApp.presentationOptions = [.hideDock, .hideMenuBar]
         }
         installEventMonitor()
