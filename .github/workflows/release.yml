@@ -77,6 +77,7 @@ jobs:
         working-directory: OfficePeek
         env:
           OFFICEPEEK_VERSION: ${{ steps.version.outputs.version }}
+          OFFICEPEEK_BUILD_NUMBER: ${{ github.run_number }}
         run: |
           chmod +x scripts/build-app.sh
           ./scripts/build-app.sh
@@ -89,6 +90,11 @@ jobs:
           BUNDLED_VERSION="$(plutil -extract CFBundleShortVersionString raw build/OfficePeek.app/Contents/Info.plist)"
           if [[ "${BUNDLED_VERSION}" != "${{ steps.version.outputs.version }}" ]]; then
             echo "::error::Info.plist version ${BUNDLED_VERSION} does not match release version ${{ steps.version.outputs.version }}"
+            exit 1
+          fi
+          BUNDLED_BUILD="$(plutil -extract CFBundleVersion raw build/OfficePeek.app/Contents/Info.plist)"
+          if [[ "${BUNDLED_BUILD}" != "${{ github.run_number }}" ]]; then
+            echo "::error::Info.plist build number ${BUNDLED_BUILD} does not match run number ${{ github.run_number }}"
             exit 1
           fi
 
@@ -108,9 +114,15 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ steps.version.outputs.tag }}
+          EVENT_NAME: ${{ github.event_name }}
         run: |
           if gh release view "$TAG" >/dev/null 2>&1; then
-            gh release upload "$TAG" "$ASSET_NAME" "$CHECKSUM_NAME" --clobber
+            if [[ "${EVENT_NAME}" == "workflow_dispatch" || "${EVENT_NAME}" == "release" ]]; then
+              gh release upload "$TAG" "$ASSET_NAME" "$CHECKSUM_NAME" --clobber
+            else
+              echo "::error::Release ${TAG} already exists; re-run via workflow_dispatch to replace assets explicitly."
+              exit 1
+            fi
           else
             if [[ -f "RELEASE_NOTES.md" ]]; then
               gh release create "$TAG" "$ASSET_NAME" "$CHECKSUM_NAME" \
