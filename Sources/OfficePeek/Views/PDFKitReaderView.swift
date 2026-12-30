@@ -552,6 +552,9 @@ struct PDFSearchBarView: View {
         .onAppear {
             isFieldFocused = true
         }
+        .onExitCommand {
+            controller.dismissSearch()
+        }
     }
 }
 
