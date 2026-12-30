@@ -16,8 +16,12 @@ final class OfficePeekAppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func application(_ application: NSApplication, open urls: [URL]) {
-        guard let first = urls.first else { return }
-        openOnMainActor(first)
+        guard !urls.isEmpty else { return }
+        // Finder 多选「打开方式」或 open -a 传入多个文件时逐个处理，最终停留在最后一个文档，
+        // 而不是静默丢掉除第一个以外的 URL。
+        for url in urls {
+            openOnMainActor(url)
+        }
     }
 
     private func openOnMainActor(_ url: URL) {
