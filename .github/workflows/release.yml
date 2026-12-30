@@ -62,7 +62,7 @@ jobs:
         with:
           repository: donglua/JZOfficeKit
           ref: v0.21.1
-          path: JZOfficeAndroid
+          path: JZOfficeKit
 
       - name: Set up Rust
         run: |

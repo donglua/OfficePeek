@@ -26,7 +26,7 @@ let package = Package(
         )
     ],
     dependencies: [
-        .package(path: "../JZOfficeAndroid/viewer-macos")
+        .package(path: "../JZOfficeKit/viewer-macos")
     ],
     targets: [
         .target(

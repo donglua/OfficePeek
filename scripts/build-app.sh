@@ -11,14 +11,14 @@ if [[ "${CI:-}" == "true" && -z "${OFFICEPEEK_BUILD_LOG:-}" ]]; then
 fi
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-if [[ -d "${ROOT_DIR}/../JZOfficeAndroid" ]]; then
-    JZ_OFFICE_ROOT="$(cd "${ROOT_DIR}/../JZOfficeAndroid" && pwd)"
-elif [[ -d "${ROOT_DIR}/../JZOfficeKit" ]]; then
+if [[ -d "${ROOT_DIR}/../JZOfficeKit" ]]; then
     JZ_OFFICE_ROOT="$(cd "${ROOT_DIR}/../JZOfficeKit" && pwd)"
+elif [[ -d "${ROOT_DIR}/../JZOfficeAndroid" ]]; then
+    JZ_OFFICE_ROOT="$(cd "${ROOT_DIR}/../JZOfficeAndroid" && pwd)"
 elif [[ -d "${ROOT_DIR}/../JZOfficeViewer" ]]; then
     JZ_OFFICE_ROOT="$(cd "${ROOT_DIR}/../JZOfficeViewer" && pwd)"
 else
-    echo "::error::JZOfficeKit not found at ${ROOT_DIR}/../JZOfficeAndroid, ${ROOT_DIR}/../JZOfficeKit, or ${ROOT_DIR}/../JZOfficeViewer"
+    echo "::error::JZOfficeKit not found at ${ROOT_DIR}/../JZOfficeKit, ${ROOT_DIR}/../JZOfficeAndroid, or ${ROOT_DIR}/../JZOfficeViewer"
     exit 1
 fi
 APP_BUNDLE="${ROOT_DIR}/build/OfficePeek.app"
