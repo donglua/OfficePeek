@@ -3,10 +3,10 @@
 ## 亮点
 - 底层对齐 JZOfficeKit v0.23.2：批注接口补齐 macOS C-ABI 导出、XLSX 条件格式（数据条 / 色阶）解析期求值、预览加载代次守卫。
 - 稳定性修复一批：启动多文件打开合并与参数校验、最近文件符号链接别名合并与损坏历史恢复、缩略图缓存治理、PDF 异步加载与解锁生命周期、演示模式多项修复。
-- 发布包改为 universal 双架构（arm64 + x86_64），并加强打包签名校验。
+- 发布包拆分为独立双架构包（arm64 / x86_64），并加强打包签名校验。
 
 ## 下载
-- 下载 OfficePeek-0.11.2-macOS.zip，解压后将 OfficePeek.app 拖入「应用程序」。
+- Apple Silicon Mac 下载 `OfficePeek-0.11.2-macOS-arm64.zip`，Intel Mac 下载 `OfficePeek-0.11.2-macOS-x86_64.zip`；解压后将 OfficePeek.app 拖入「应用程序」。
 - 本包为 ad-hoc 签名、未公证；若提示已损坏或无法打开，在终端执行 `xattr -cr /Applications/OfficePeek.app` 后再打开。
 - 附 .sha256 校验文件，可用 `shasum -a 256 -c` 核对下载完整性。
 

@@ -18,9 +18,17 @@ concurrency:
 
 jobs:
   test-and-build:
-    name: Build & Test macOS App
-    runs-on: macos-latest
+    name: Build & Test macOS App (${{ matrix.arch }})
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: arm64
+            runner: macos-latest
+          - arch: x86_64
+            runner: macos-15-intel
 
     steps:
       - name: Check out OfficePeek
@@ -46,6 +54,8 @@ jobs:
 
       - name: Build, Test, and Package OfficePeek.app
         working-directory: OfficePeek
+        env:
+          OFFICEPEEK_ARCH: ${{ matrix.arch }}
         run: |
           chmod +x scripts/build-app.sh
           ./scripts/build-app.sh
@@ -53,6 +63,6 @@ jobs:
       - name: Upload OfficePeek.app artifact
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02  # v4
         with:
-          name: OfficePeek-macos
+          name: OfficePeek-macos-${{ matrix.arch }}
           path: OfficePeek/build/OfficePeek.app.zip
           if-no-files-found: error

@@ -41,7 +41,7 @@
 
 ### 方式 1：直接下载预编译包（推荐）
 
-1. 前往 [GitHub Releases](https://github.com/donglua/OfficePeek/releases) 下载最新的 `OfficePeek-x.x.x-macOS.zip`；
+1. 前往 [GitHub Releases](https://github.com/donglua/OfficePeek/releases) 下载对应架构的最新包：Apple Silicon Mac 下载 `OfficePeek-x.x.x-macOS-arm64.zip`，Intel Mac 下载 `OfficePeek-x.x.x-macOS-x86_64.zip`；
 2. 解压后将 `OfficePeek.app` 拖入 `/Applications`（应用程序）目录；
 3. 双击直接启动。
 

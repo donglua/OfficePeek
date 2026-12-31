@@ -10,6 +10,13 @@ if [[ "${CI:-}" == "true" && -z "${OFFICEPEEK_BUILD_LOG:-}" ]]; then
     trap 'status=$?; if [[ ${status} -ne 0 ]]; then sleep 1; echo "::error::$(tail -c 6000 "${OFFICEPEEK_BUILD_LOG}" | python3 -c "import sys; print(sys.stdin.read().replace(chr(37),chr(37)+\"25\").replace(chr(13),chr(37)+\"0D\").replace(chr(10),chr(37)+\"0A\"))")"; fi' EXIT
 fi
 
+HOST_ARCH="$(uname -m)"
+TARGET_ARCH="${OFFICEPEEK_ARCH:-${HOST_ARCH}}"
+if [[ "${TARGET_ARCH}" != "arm64" && "${TARGET_ARCH}" != "x86_64" ]]; then
+    echo "::error::Unsupported target architecture: ${TARGET_ARCH} (expected arm64 or x86_64)"
+    exit 1
+fi
+
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 # Package.swift hard-codes ../JZOfficeKit/viewer-macos; keep the build script in sync
 # instead of accepting other sibling names that SwiftPM cannot resolve.
@@ -55,19 +62,24 @@ else
     swift test --enable-swift-testing --disable-xctest
 fi
 
-echo "==> [2/3] Building OfficePeek universal release executable..."
-swift build -c release --arch arm64 --arch x86_64
-RELEASE_BIN_DIR="$(swift build -c release --arch arm64 --arch x86_64 --show-bin-path | tail -n 1)"
+echo "==> [2/3] Building OfficePeek release executable (${TARGET_ARCH})..."
+BUILD_ARGS=(-c release)
+if [[ "${TARGET_ARCH}" != "${HOST_ARCH}" ]]; then
+    # Cross-arch builds must avoid Xcode 26 swiftbuild's multi-arch binaryTarget link bug.
+    BUILD_ARGS+=(--build-system native --arch "${TARGET_ARCH}")
+fi
+swift build "${BUILD_ARGS[@]}"
+RELEASE_BIN_DIR="$(swift build "${BUILD_ARGS[@]}" --show-bin-path | tail -n 1)"
 RELEASE_BIN="${RELEASE_BIN_DIR}/OfficePeek"
 if [[ ! -f "${RELEASE_BIN}" ]]; then
     RELEASE_BIN="${ROOT_DIR}/.build/release/OfficePeek"
 fi
 ARCHS="$(lipo -archs "${RELEASE_BIN}" 2>/dev/null || true)"
-if [[ "${ARCHS}" != *arm64* || "${ARCHS}" != *x86_64* ]]; then
-    echo "::error::Release executable is not universal: ${ARCHS:-unknown} (${RELEASE_BIN})"
+if [[ "${ARCHS}" != "${TARGET_ARCH}" ]]; then
+    echo "::error::Release executable architecture mismatch: expected ${TARGET_ARCH}, got ${ARCHS:-unknown} (${RELEASE_BIN})"
     exit 1
 fi
-echo "    Architectures: ${ARCHS}"
+echo "    Architecture: ${ARCHS}"
 
 echo "==> [3/3] Packaging macOS application bundle (${APP_BUNDLE})..."
 rm -rf "${APP_BUNDLE}"

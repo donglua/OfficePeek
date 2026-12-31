@@ -21,16 +21,15 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  build-and-release:
-    name: Build & Publish Release Assets
-    runs-on: macos-latest
-    timeout-minutes: 60
-    permissions:
-      contents: write
-
+  version:
+    name: Resolve Release Version
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.resolve.outputs.version }}
+      tag: ${{ steps.resolve.outputs.tag }}
     steps:
       - name: Resolve release version
-        id: version
+        id: resolve
         shell: bash
         env:
           REF_NAME: ${{ github.ref_name }}
@@ -52,6 +51,21 @@ jobs:
           echo "version=$ver" >> "$GITHUB_OUTPUT"
           echo "tag=v$ver" >> "$GITHUB_OUTPUT"
 
+  build:
+    name: Build Release Asset (${{ matrix.arch }})
+    needs: version
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: arm64
+            runner: macos-latest
+          - arch: x86_64
+            runner: macos-15-intel
+
+    steps:
       - name: Check out OfficePeek
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4
         with:
@@ -76,7 +90,8 @@ jobs:
       - name: Build, Test, and Package OfficePeek.app
         working-directory: OfficePeek
         env:
-          OFFICEPEEK_VERSION: ${{ steps.version.outputs.version }}
+          OFFICEPEEK_ARCH: ${{ matrix.arch }}
+          OFFICEPEEK_VERSION: ${{ needs.version.outputs.version }}
           OFFICEPEEK_BUILD_NUMBER: ${{ github.run_number }}
         run: |
           chmod +x scripts/build-app.sh
@@ -88,8 +103,8 @@ jobs:
         run: |
           set -euo pipefail
           BUNDLED_VERSION="$(plutil -extract CFBundleShortVersionString raw build/OfficePeek.app/Contents/Info.plist)"
-          if [[ "${BUNDLED_VERSION}" != "${{ steps.version.outputs.version }}" ]]; then
-            echo "::error::Info.plist version ${BUNDLED_VERSION} does not match release version ${{ steps.version.outputs.version }}"
+          if [[ "${BUNDLED_VERSION}" != "${{ needs.version.outputs.version }}" ]]; then
+            echo "::error::Info.plist version ${BUNDLED_VERSION} does not match release version ${{ needs.version.outputs.version }}"
             exit 1
           fi
           BUNDLED_BUILD="$(plutil -extract CFBundleVersion raw build/OfficePeek.app/Contents/Info.plist)"
@@ -102,34 +117,78 @@ jobs:
         working-directory: OfficePeek
         shell: bash
         run: |
-          VERSION="${{ steps.version.outputs.version }}"
-          ASSET_NAME="OfficePeek-${VERSION}-macOS.zip"
+          VERSION="${{ needs.version.outputs.version }}"
+          ARCH="${{ matrix.arch }}"
+          ASSET_NAME="OfficePeek-${VERSION}-macOS-${ARCH}.zip"
           cp build/OfficePeek.app.zip "$ASSET_NAME"
           shasum -a 256 "$ASSET_NAME" > "${ASSET_NAME}.sha256"
           echo "ASSET_NAME=$ASSET_NAME" >> "$GITHUB_ENV"
           echo "CHECKSUM_NAME=${ASSET_NAME}.sha256" >> "$GITHUB_ENV"
 
+      - name: Upload Release Asset Artifact
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02  # v4
+        with:
+          name: release-assets-${{ matrix.arch }}
+          path: |
+            OfficePeek/${{ env.ASSET_NAME }}
+            OfficePeek/${{ env.CHECKSUM_NAME }}
+          if-no-files-found: error
+
+  publish:
+    name: Publish Release Assets
+    needs: [version, build]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+
+    steps:
+      - name: Check out release notes
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4
+        with:
+          persist-credentials: false
+
+      - name: Download release assets
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093  # v4
+        with:
+          pattern: release-assets-*
+          merge-multiple: true
+          path: release-assets
+
       - name: Attach Assets to GitHub Release
-        working-directory: OfficePeek
         env:
           GH_TOKEN: ${{ github.token }}
-          TAG: ${{ steps.version.outputs.tag }}
+          TAG: ${{ needs.version.outputs.tag }}
+          VERSION: ${{ needs.version.outputs.version }}
           EVENT_NAME: ${{ github.event_name }}
         run: |
+          set -euo pipefail
+          ASSETS=(
+            "release-assets/OfficePeek-${VERSION}-macOS-arm64.zip"
+            "release-assets/OfficePeek-${VERSION}-macOS-arm64.zip.sha256"
+            "release-assets/OfficePeek-${VERSION}-macOS-x86_64.zip"
+            "release-assets/OfficePeek-${VERSION}-macOS-x86_64.zip.sha256"
+          )
+          for f in "${ASSETS[@]}"; do
+            if [[ ! -f "$f" ]]; then
+              echo "::error::Missing expected release asset: $f"
+              exit 1
+            fi
+          done
+
           if gh release view "$TAG" >/dev/null 2>&1; then
             if [[ "${EVENT_NAME}" == "workflow_dispatch" || "${EVENT_NAME}" == "release" ]]; then
-              gh release upload "$TAG" "$ASSET_NAME" "$CHECKSUM_NAME" --clobber
+              gh release upload "$TAG" "${ASSETS[@]}" --clobber
             else
               echo "::error::Release ${TAG} already exists; re-run via workflow_dispatch to replace assets explicitly."
               exit 1
             fi
           else
             if [[ -f "RELEASE_NOTES.md" ]]; then
-              gh release create "$TAG" "$ASSET_NAME" "$CHECKSUM_NAME" \
+              gh release create "$TAG" "${ASSETS[@]}" \
                 --title "OfficePeek $TAG" \
                 --notes-file "RELEASE_NOTES.md"
             else
-              gh release create "$TAG" "$ASSET_NAME" "$CHECKSUM_NAME" \
+              gh release create "$TAG" "${ASSETS[@]}" \
                 --title "OfficePeek $TAG" \
                 --generate-notes
             fi
