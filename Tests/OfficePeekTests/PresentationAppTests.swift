@@ -16,31 +16,73 @@ final class FakePresentationCursor: PresentationCursorControlling {
 }
 
 /// 手动推进的休眠时钟：测试不再依赖 wall-clock sleep 的时长。
+/// `withTaskCancellationHandler` 保证任务取消时已挂起的 continuation 会被 resume，不泄漏。
 final class ManualSleep: @unchecked Sendable {
+    private final class Waiter {
+        var continuation: CheckedContinuation<Void, Error>?
+        var isCancelled = false
+    }
+
     private let lock = NSLock()
-    private var continuations: [CheckedContinuation<Void, Error>] = []
+    private var waiters: [Waiter] = []
 
     var pendingCount: Int {
         lock.lock()
         defer { lock.unlock() }
-        return continuations.count
+        return waiters.count
     }
 
     func sleep(_ duration: Duration) async throws {
-        try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
+        let waiter = Waiter()
+        try await withTaskCancellationHandler {
+            try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
+                lock.lock()
+                if waiter.isCancelled {
+                    lock.unlock()
+                    continuation.resume(throwing: CancellationError())
+                } else {
+                    waiter.continuation = continuation
+                    waiters.append(waiter)
+                    lock.unlock()
+                }
+            }
+        } onCancel: {
             lock.lock()
-            continuations.append(continuation)
+            waiter.isCancelled = true
+            let continuation: CheckedContinuation<Void, Error>?
+            if let index = waiters.firstIndex(where: { $0 === waiter }) {
+                waiters.remove(at: index)
+                continuation = waiter.continuation
+                waiter.continuation = nil
+            } else {
+                continuation = nil
+            }
             lock.unlock()
+            continuation?.resume(throwing: CancellationError())
         }
     }
 
     func resumeAll() {
         lock.lock()
-        let pending = continuations
-        continuations.removeAll()
+        let pending = waiters
+        waiters.removeAll()
+        var continuations: [CheckedContinuation<Void, Error>] = []
+        for waiter in pending {
+            if let continuation = waiter.continuation {
+                continuations.append(continuation)
+                waiter.continuation = nil
+            }
+        }
         lock.unlock()
-        for continuation in pending {
+        for continuation in continuations {
             continuation.resume()
+        }
+    }
+
+    /// 非 Task 上下文的测试兜底：确保 finish 后所有取消路径的 continuation 都已结算。
+    func drainAfterCancellation() async {
+        for _ in 0..<20 where pendingCount > 0 {
+            try? await Task.sleep(for: .milliseconds(1))
         }
     }
 }
@@ -178,6 +220,8 @@ struct PresentationViewModelTests {
         #expect(vm.isHUDVisible)
         #expect(await waitUntil { sleeper.pendingCount == 1 })
         vm.finish()
+        await sleeper.drainAfterCancellation()
+        #expect(sleeper.pendingCount == 0)
     }
 
     @Test("用 B/W 或导航键取消黑屏后会重新显示 HUD")
