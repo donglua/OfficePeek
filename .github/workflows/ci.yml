@@ -33,8 +33,8 @@ jobs:
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4
         with:
           repository: donglua/JZOfficeKit
-          # v0.23.1 — pin the commit instead of the mutable tag
-          ref: d95a06316bc496c50cf1cf42bde20f2c1e195cc1
+          # v0.23.2 — pin the commit instead of the mutable tag
+          ref: 46718e664a8d9da6fe10f49177f53c48ff7e0d54
           path: JZOfficeKit
           persist-credentials: false
 

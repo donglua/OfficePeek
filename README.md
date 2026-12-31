@@ -55,13 +55,13 @@
 
 ### 方式 2：从源码构建运行
 
-OfficePeek 依赖 [`JZOfficeKit`](https://github.com/donglua/JZOfficeKit) 的 macOS SDK 包（`viewer-macos`），`Package.swift` 以本地路径 `../JZOfficeKit/viewer-macos` 引用它，因此两个仓库必须克隆到同一父目录下，且核心仓库目录名须为 `JZOfficeKit`。当前版本对齐 JZOfficeKit `v0.23.1`，构建前请将核心仓库切到该 tag：
+OfficePeek 依赖 [`JZOfficeKit`](https://github.com/donglua/JZOfficeKit) 的 macOS SDK 包（`viewer-macos`），`Package.swift` 以本地路径 `../JZOfficeKit/viewer-macos` 引用它，因此两个仓库必须克隆到同一父目录下，且核心仓库目录名须为 `JZOfficeKit`。当前版本对齐 JZOfficeKit `v0.23.2`，构建前请将核心仓库切到该 tag：
 
 ```sh
 # 1. 克隆两个仓库到同一父目录
 git clone https://github.com/donglua/OfficePeek.git
 git clone https://github.com/donglua/JZOfficeKit.git
-git -C JZOfficeKit checkout v0.23.1
+git -C JZOfficeKit checkout v0.23.2
 ```
 
 目录布局如下：
