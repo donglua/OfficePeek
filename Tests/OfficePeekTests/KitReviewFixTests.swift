@@ -248,6 +248,38 @@ struct KitReviewFixTests {
         #expect(cacheFiles(in: cacheDir).isEmpty)
     }
 
+    @Test("缓存维护不会覆盖新索引，也不会删掉刚写入的当前 PNG")
+    func cacheMaintenanceDoesNotClobberNewerState() async throws {
+        let dir = try makeTempDir()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let cacheDir = dir.appendingPathComponent("cache", isDirectory: true)
+        let store = RecentFilesStore(
+            storageURL: dir.appendingPathComponent("recent.json"),
+            thumbnailCacheDirectory: cacheDir
+        )
+        await store.waitForThumbnailCacheMaintenance()
+
+        let url = dir.appendingPathComponent("deck.pptx")
+        try TestFixtures.writeMinimalPPTX(to: url, slides: [
+            (backgroundHex: "FF0000", title: "Slide")
+        ])
+        let record = try #require(await store.recordOpened(url: url))
+        let newURL = try #require(store.cacheURLByRecordID[record.id])
+        let staleURL = cacheDir.appendingPathComponent("stale-old.png")
+        try Data("stale".utf8).write(to: staleURL)
+
+        // 模拟扫描开始时捕获的旧索引/旧孤儿列表，在应用前记录已刷新到新缓存。
+        let outcome = RecentFilesStore.ThumbnailCacheMaintenanceOutcome(
+            index: [record.id: staleURL],
+            orphans: [staleURL, newURL]
+        )
+        store.applyThumbnailCacheMaintenance(outcome)
+
+        #expect(store.cacheURLByRecordID[record.id] == newURL)
+        #expect(FileManager.default.fileExists(atPath: newURL.path))
+        #expect(!FileManager.default.fileExists(atPath: staleURL.path))
+    }
+
     @Test("取消离屏页任务会移除待处理任务且不写入该页缩略图")
     func cancellingOffscreenPageLoad() async throws {
         let dir = try makeTempDir()

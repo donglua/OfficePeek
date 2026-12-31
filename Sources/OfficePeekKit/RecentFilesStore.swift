@@ -219,7 +219,7 @@ public final class RecentFilesStore: ObservableObject {
     private let maxRecords: Int
     private let renderGate = ThumbnailRenderGate(limit: 3)
     private var thumbnailTasks: [String: (token: UUID, task: Task<Void, Never>)] = [:]
-    private var cacheURLByRecordID: [String: URL] = [:]
+    private(set) var cacheURLByRecordID: [String: URL] = [:]
     private var cacheMaintenanceTask: Task<Void, Never>?
 
     public init(
@@ -627,14 +627,60 @@ public final class RecentFilesStore: ObservableObject {
         await cacheMaintenanceTask?.value
     }
 
-    /// 按当前文件状态重建缓存 URL 索引，并删除没有任何记录引用的 PNG / 临时文件。
+    struct ThumbnailCacheMaintenanceOutcome: Sendable {
+        let index: [String: URL]
+        let orphans: [URL]
+    }
+
+    /// 扫描期间记录可能变化（同 id 重开 / 刷新、增删）；最多重扫几轮，稳定后再应用。
     private func performThumbnailCacheMaintenance() async {
-        let snapshot = records
-        let outcome = await Self.scanThumbnailCache(records: snapshot, cacheDirectory: thumbnailCacheDirectory)
-        // 扫描期间记录集合若发生变化，本轮结果可能包含已失效的索引并误删新缓存；直接放弃本轮。
-        guard snapshot.map(\.id) == records.map(\.id) else { return }
-        cacheURLByRecordID = outcome.index
+        var outcome: ThumbnailCacheMaintenanceOutcome?
+        for _ in 0..<3 {
+            let snapshot = records
+            outcome = await Self.scanThumbnailCache(
+                records: snapshot,
+                cacheDirectory: thumbnailCacheDirectory
+            )
+            if Self.cacheMaintenanceSignature(snapshot) == Self.cacheMaintenanceSignature(records) {
+                break
+            }
+        }
+        if let outcome {
+            applyThumbnailCacheMaintenance(outcome)
+        }
+    }
+
+    /// 判断记录是否在扫描期间发生影响缓存 URL 的变化。
+    nonisolated static func cacheMaintenanceSignature(_ records: [RecentFileRecord]) -> [String] {
+        records.map {
+            "\($0.id)|\($0.lastOpenedAt.timeIntervalSince1970)|\($0.fileSizeBytes)"
+        }
+    }
+
+    /// 应用扫描结果：只补缺失/与当前文件状态一致的索引（不覆盖刷新得到的新 URL），
+    /// 删除孤儿前按当前记录与 cacheURLByRecordID 再校验一遍，避免删掉刚写入的新缓存。
+    func applyThumbnailCacheMaintenance(_ outcome: ThumbnailCacheMaintenanceOutcome) {
+        let currentRecordsByID = Dictionary(uniqueKeysWithValues: records.map { ($0.id, $0) })
+        let expectedByID = currentRecordsByID.mapValues {
+            Self.cacheURL(forPath: $0.path, in: thumbnailCacheDirectory)?.standardizedFileURL
+        }
+        for (id, url) in outcome.index where cacheURLByRecordID[id] == nil {
+            guard let expected = expectedByID[id] ?? nil,
+                  expected == url.standardizedFileURL else {
+                continue
+            }
+            cacheURLByRecordID[id] = url
+        }
+        let referencedURLs = Set(cacheURLByRecordID.values.map(\.standardizedFileURL))
+        var expectedURLs: Set<URL> = []
+        for value in expectedByID.values {
+            if let value { expectedURLs.insert(value) }
+        }
         for file in outcome.orphans {
+            let standardized = file.standardizedFileURL
+            if referencedURLs.contains(standardized) || expectedURLs.contains(standardized) {
+                continue
+            }
             try? FileManager.default.removeItem(at: file)
         }
     }
@@ -642,7 +688,7 @@ public final class RecentFilesStore: ObservableObject {
     private nonisolated static func scanThumbnailCache(
         records: [RecentFileRecord],
         cacheDirectory: URL
-    ) async -> (index: [String: URL], orphans: [URL]) {
+    ) async -> ThumbnailCacheMaintenanceOutcome {
         var index: [String: URL] = [:]
         var validURLs: Set<URL> = []
         for record in records {
@@ -657,7 +703,7 @@ public final class RecentFilesStore: ObservableObject {
         guard let files = try? FileManager.default.contentsOfDirectory(
             at: cacheDirectory,
             includingPropertiesForKeys: nil
-        ) else { return (index, []) }
+        ) else { return ThumbnailCacheMaintenanceOutcome(index: index, orphans: []) }
         for file in files {
             let name = file.lastPathComponent
             let isCacheArtifact = name.hasSuffix(".png") || name.contains(".tmp-")
@@ -666,7 +712,7 @@ public final class RecentFilesStore: ObservableObject {
                 orphans.append(file)
             }
         }
-        return (index, orphans)
+        return ThumbnailCacheMaintenanceOutcome(index: index, orphans: orphans)
     }
 
     private nonisolated static func cacheURL(forPath path: String, in directory: URL) -> URL? {
