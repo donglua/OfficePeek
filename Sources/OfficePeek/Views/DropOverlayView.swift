@@ -68,14 +68,15 @@ struct DropOverlayView: View {
         onResolved: @escaping @MainActor (URL) -> Void,
         onRejected: @escaping @MainActor (String) -> Void = { _ in }
     ) -> Bool {
-        if providers.count > 1 {
-            onRejected("一次仅支持拖入一个文件，已打开第一个")
-        }
-        guard let provider = providers.first(where: {
+        let fileProviders = providers.filter {
             $0.hasItemConformingToTypeIdentifier(UTType.fileURL.identifier)
-        }) else {
+        }
+        guard let provider = fileProviders.first else {
             onRejected("仅支持拖入本地文档文件")
             return false
+        }
+        if fileProviders.count > 1 {
+            onRejected("一次仅支持拖入一个文件，已打开第一个")
         }
         provider.loadItem(forTypeIdentifier: UTType.fileURL.identifier, options: nil) { item, error in
             if error != nil {
