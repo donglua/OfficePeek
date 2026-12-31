@@ -141,13 +141,30 @@ final class PresentationWindowController: NSWindowController, NSWindowDelegate, 
         fatalError("init(coder:) is not supported")
     }
 
+    struct PresentationOptionsTransition: Equatable {
+        let previous: NSApplication.PresentationOptions?
+        let next: NSApplication.PresentationOptions?
+    }
+
+    /// reader 处于原生 fullscreen 时不修改 NSApp.presentationOptions：此时没有改动需要恢复，
+    /// 手动回落含 .fullScreen 的值还可能扰乱 AppKit 的全屏状态。
+    static func presentationOptionsTransition(
+        current: NSApplication.PresentationOptions
+    ) -> PresentationOptionsTransition {
+        guard !current.contains(.fullScreen) else {
+            return PresentationOptionsTransition(previous: nil, next: nil)
+        }
+        return PresentationOptionsTransition(
+            previous: current,
+            next: [.hideDock, .hideMenuBar]
+        )
+    }
+
     func show() {
-        let currentOptions = NSApp.presentationOptions
-        // 即使 reader 当前处于原生 fullscreen（options 已含 .fullScreen），也要记录以便退出时原样恢复；
-        // 那种情况下菜单栏/Dock 已隐藏，不再覆盖 presentationOptions。
-        previousPresentationOptions = currentOptions
-        if !currentOptions.contains(.fullScreen) {
-            NSApp.presentationOptions = [.hideDock, .hideMenuBar]
+        let transition = Self.presentationOptionsTransition(current: NSApp.presentationOptions)
+        previousPresentationOptions = transition.previous
+        if let next = transition.next {
+            NSApp.presentationOptions = next
         }
         installEventMonitor()
         observeScreenChanges()

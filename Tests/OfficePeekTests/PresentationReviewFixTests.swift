@@ -70,6 +70,21 @@ struct PresentationReviewFixTests {
         #expect(requests.last?.slideCount == 3)
     }
 
+    @Test("fullscreen reader 启动演示时不登记也不恢复 presentationOptions")
+    func fullscreenPresentationOptionsAreNotTouched() {
+        let fullscreen: NSApplication.PresentationOptions = [.fullScreen, .hideDock, .hideMenuBar]
+        let fullscreenTransition = PresentationWindowController.presentationOptionsTransition(
+            current: fullscreen
+        )
+        #expect(fullscreenTransition.previous == nil)
+        #expect(fullscreenTransition.next == nil)
+
+        let normal: NSApplication.PresentationOptions = [.autoHideDock]
+        let normalTransition = PresentationWindowController.presentationOptionsTransition(current: normal)
+        #expect(normalTransition.previous == normal)
+        #expect(normalTransition.next == [.hideDock, .hideMenuBar])
+    }
+
     @Test("按键路由：重复键被消费但不执行，非目标窗口与带命令修饰键透传")
     func keyDispositionRouting() {
         let targetObject = NSObject()
